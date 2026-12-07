@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 import { meQuery } from './auth.ts'
 import { LoginPage } from './routes/login.tsx'
+import { UploadPage } from './routes/upload.tsx'
 import { EmptyPage, Shell } from './ui/Shell.tsx'
 
 export const queryClient = new QueryClient({
@@ -48,7 +49,7 @@ const routeTree = rootRoute.addChildren([
     page('/', 'Accueil', 'Aucune donnée pour l’instant. Importe un premier fichier depuis Import.'),
     page('/map', 'Carte', 'La carte arrive en phase 3.'),
     page('/stats', 'Statistiques', 'Les statistiques arrivent en phase 4.'),
-    page('/upload', 'Import', 'L’import de fichiers CSV arrive en phase 1.'),
+    createRoute({ getParentRoute: () => appRoute, path: '/upload', component: UploadPage }),
   ]),
 ])
 

@@ -76,8 +76,9 @@ describe('createVerifyQueue', () => {
     expect(q.run('c', async () => 1)).toBeNull()
   })
 
-  it('n’admet qu’une vérification en attente par IP', () => {
-    const q = createVerifyQueue(() => 1000)
+  it('borne les vérifications en attente par IP', () => {
+    const q = createVerifyQueue(() => 1000, 20, 2)
+    expect(q.run('a', async () => 1)).not.toBeNull()
     expect(q.run('a', async () => 1)).not.toBeNull()
     expect(q.run('a', async () => 1)).toBeNull()
     expect(q.run('b', async () => 1)).not.toBeNull()

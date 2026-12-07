@@ -59,25 +59,35 @@ export function ipKey(ip: string): string {
 /**
  * Sérialise les vérifications de mot de passe : une seule à la fois, espacées d'au moins
  * `spacing()` ms. Le débit global est plafonné quel que soit le nombre de requêtes simultanées,
- * sans jamais verrouiller le compte. Admission : une seule vérification en attente par clé IP,
- * et au plus `maxPending` au total ; sinon la requête est refusée (null).
+ * sans jamais verrouiller le compte. Admission : au plus `maxPerKey` vérifications en attente
+ * par clé IP (plusieurs onglets restent possibles) et `maxPending` au total ; sinon null.
  */
-export function createVerifyQueue(spacing: () => number, maxPending = 20) {
+export function createVerifyQueue(spacing: () => number, maxPending = 20, maxPerKey = 3) {
   let chain: Promise<unknown> = Promise.resolve()
-  const pendingKeys = new Set<string>()
+  let total = 0
+  const perKey = new Map<string, number>()
   return {
     run<T>(key: string, task: () => Promise<T>): Promise<T> | null {
-      if (pendingKeys.has(key) || pendingKeys.size >= maxPending) return null
-      pendingKeys.add(key)
+      const mine = perKey.get(key) ?? 0
+      if (mine >= maxPerKey || total >= maxPending) return null
+      perKey.set(key, mine + 1)
+      total++
       const result = chain.then(async () => {
         await new Promise((r) => setTimeout(r, spacing()))
         return task()
       })
-      chain = result.catch(() => undefined).finally(() => pendingKeys.delete(key))
+      chain = result
+        .catch(() => undefined)
+        .finally(() => {
+          total--
+          const left = (perKey.get(key) ?? 1) - 1
+          if (left > 0) perKey.set(key, left)
+          else perKey.delete(key)
+        })
       return result
     },
     get pending() {
-      return pendingKeys.size
+      return total
     },
   }
 }

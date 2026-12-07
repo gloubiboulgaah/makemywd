@@ -15,6 +15,13 @@
       "when": 1796653247337,
       "tag": "0001_networks_tile_stub",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796655338655,
+      "tag": "0002_import_schema",
+      "breakpoints": true
     }
   ]
 }

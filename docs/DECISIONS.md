@@ -48,6 +48,19 @@ Contraintes : imports relatifs avec extension `.ts`, syntaxe effaçable uniqueme
 ## ADR-014 — IP client et limitation des tentatives
 - **Par IP** (IPv6 regroupée par /64) : tentative réservée de façon synchrone avant la vérification argon2, blocage à 5 échecs / 15 min.
 - **Global** : les vérifications sont **sérialisées** (une à la fois) et espacées d'au moins 100 ms, puis +250 ms par échec au-delà de 10 échecs en 15 min (plafond 5 s). Le débit est plafonné quel que soit le nombre de requêtes simultanées, et le bon mot de passe passe toujours (pas de verrouillage global du compte unique).
-- Admission dans la file : une seule vérification en attente par IP (ou /64), 20 au total ; sinon 503 + `Retry-After`. Risque résiduel accepté : une attaque distribuée (beaucoup d'IP, chacune limitée à 5 essais) peut retarder la connexion légitime, mais pas deviner le mot de passe à un débit utile.
+- Admission dans la file : au plus 3 vérifications en attente par IP (ou /64, pour plusieurs onglets), 20 au total ; sinon 503 + `Retry-After`. Risque résiduel accepté : une attaque distribuée (beaucoup d'IP, chacune limitée à 5 essais) peut retarder la connexion légitime, mais pas deviner le mot de passe à un débit utile.
 - Mémoire bornée : 10 000 clés IP max (éviction de la plus ancienne), 30 horodatages d'échecs globaux max.
 - `X-Forwarded-For` n'est lu que si `TRUST_PROXY=true` (derrière Traefik/Coolify), en prenant l'entrée la plus à droite (ajoutée par notre proxy) ; sinon l'adresse de la socket.
+
+## ADR-015 — Tables métier en SQL brut, Drizzle pour les migrations
+Les tables d'import et de réseaux (types PostGIS, colonnes générées, fonctions plpgsql) sont écrites en SQL dans des migrations custom Drizzle ; l'API les interroge avec `pg` et des requêtes SQL typées à la main. `src/db/schema.ts` ne décrit que les tables simples (session). Raison : l'essentiel de la logique est en PostGIS, un ORM n'y ajoute rien.
+
+## ADR-016 — Un import = une transaction
+Parse en flux → `COPY` dans une table temporaire → insertion dédoublonnée → rejets → recalcul des réseaux touchés → statut `done`, le tout dans une transaction. Un échec ou un redémarrage n'en laisse aucune trace partielle ; au démarrage, les fichiers restés `parsing`/`recalc` sont remis en file. La progression est écrite hors transaction (pool séparé) et publiée par `NOTIFY import_progress`, relayé en SSE (`GET /api/imports/events`).
+Une file pg-boss unique (`import`) sérialise imports, suppressions et recalculs (`IMPORT_CONCURRENCY=1`, ADR-009) : pas de recalcul concurrent d'un même réseau. Les envois, eux, partent en parallèle.
+
+## ADR-017 — Position provisoire des réseaux (phase 1)
+En phase 1, `recalc_networks` calcule un barycentre pondéré (`obs_weight`) de toutes les observations, sans clustering. La phase 2 remplace ce calcul par DBSCAN + meilleure grappe dans la même fonction ; le reste du pipeline ne change pas.
+
+## ADR-018 — Rejets
+Motifs : identifiant absent, type inconnu, horodatage invalide (avant 2000 ou plus d'un jour dans le futur), coordonnées absentes, 0,0, hors bornes, précision > `GPS_MAX_ACCURACY_M` (50 m par défaut), RSSI hors [-130, -1], ligne tronquée. Les 1 000 premiers rejets d'un fichier sont gardés ligne par ligne pour le rapport téléchargeable ; au-delà, seulement comptés.

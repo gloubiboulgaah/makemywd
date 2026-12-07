@@ -13,13 +13,13 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] *Fini quand* `pnpm i && docker compose up -d && pnpm dev` affiche une page authentifiée et lint, typecheck, tests et build passent
 
 ## Phase 1 — Données et import
-- [ ] Schéma + migrations
-- [ ] Parseur en flux (pré-en-tête, colonnes par nom, BOM, CRLF, guillemets, tronqués, rejets par motif, `.gz` borné)
-- [ ] Staging + `COPY` + dédoublonnage
-- [ ] File pg-boss persistante, progression SSE (LISTEN/NOTIFY)
-- [ ] `/upload` : multi-fichiers, barres, journal, suppression, recalculer, rapport de rejets
-- [ ] `db:seed:synthetic`
-- [ ] *Fini quand* 3 fichiers en parallèle montrent leur progression et que la suppression remet les compteurs à l'identique
+- [x] Schéma + migrations
+- [x] Parseur en flux (pré-en-tête, colonnes par nom, BOM, CRLF, guillemets, tronqués, rejets par motif, `.gz` borné)
+- [x] Staging + `COPY` + dédoublonnage
+- [x] File pg-boss persistante, progression SSE (LISTEN/NOTIFY)
+- [x] `/upload` : multi-fichiers, barres, journal, suppression, recalculer, rapport de rejets
+- [x] `db:seed:synthetic`
+- [x] *Fini quand* 3 fichiers en parallèle montrent leur progression et que la suppression remet les compteurs à l'identique
 
 ## Phase 2 — Estimation
 - [ ] DBSCAN par réseau, barycentre pondéré, meilleure grappe, drapeau « déplacé »

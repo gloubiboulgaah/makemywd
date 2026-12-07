@@ -3,12 +3,24 @@ import { getCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
 import { proxy } from 'hono/proxy'
 import { secureHeaders } from 'hono/secure-headers'
+import type pg from 'pg'
 import { isValidSession, SESSION_COOKIE } from './auth/session.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db/client.ts'
+import type { ImportEvents } from './events.ts'
+import type { Jobs } from './jobs/queue.ts'
 import { authRoutes } from './routes/auth.ts'
+import { importRoutes } from './routes/imports.ts'
+import { uploadRoutes } from './routes/uploads.ts'
 
-export type AppEnv = { Variables: { db: Db; config: Config } }
+export type AppDeps = {
+  db: Db
+  pool: pg.Pool
+  config: Config
+  jobs: Jobs
+  events: ImportEvents
+}
+export type AppEnv = { Variables: AppDeps }
 
 const requireSession = createMiddleware<AppEnv>(async (c, next) => {
   if (!(await isValidSession(c.var.db, getCookie(c, SESSION_COOKIE)))) {
@@ -17,12 +29,15 @@ const requireSession = createMiddleware<AppEnv>(async (c, next) => {
   await next()
 })
 
-export function createApp(deps: { db: Db; config: Config }) {
+export function createApp(deps: AppDeps) {
   const app = new Hono<AppEnv>()
 
   app.use(async (c, next) => {
     c.set('db', deps.db)
+    c.set('pool', deps.pool)
     c.set('config', deps.config)
+    c.set('jobs', deps.jobs)
+    c.set('events', deps.events)
     await next()
     c.header('X-Robots-Tag', 'noindex, nofollow')
   })
@@ -42,6 +57,9 @@ export function createApp(deps: { db: Db; config: Config }) {
       geocoderEnabled: c.var.config.GEOCODER_ENABLED,
     }),
   )
+
+  app.route('/api/uploads', uploadRoutes)
+  app.route('/api/imports', importRoutes)
 
   // Proxy vers Martin, jamais exposé directement (ADR-004). Le cookie n'est pas transmis.
   app.get('/tiles/*', (c) => {

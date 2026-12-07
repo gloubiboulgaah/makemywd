@@ -6,16 +6,18 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch src/index.ts",
     "start": "node src/index.ts",
-    "build": "echo 'api: exécuté en TypeScript natif par Node (ADR-012)'",
+    "build": "echo 'api: ex\u00e9cut\u00e9 en TypeScript natif par Node (ADR-012)'",
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate.ts",
-    "auth:hash": "node src/auth/hash-cli.ts"
+    "auth:hash": "node src/auth/hash-cli.ts",
+    "db:seed:synthetic": "node --env-file-if-exists=../../.env src/seed/cli.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "@types/pg-copy-streams": "^1.2.5",
     "drizzle-kit": "0.31.11",
     "vitest": "5.1.2"
   },
@@ -23,9 +25,12 @@
     "@hono/node-server": "2.1.11",
     "@makemywd/shared": "workspace:*",
     "@node-rs/argon2": "2.2.2",
+    "csv-parse": "7.0.3",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "pg": "8.23.1",
+    "pg-boss": "12.41.0",
+    "pg-copy-streams": "7.0.0",
     "zod": "4.6.7"
   }
 }

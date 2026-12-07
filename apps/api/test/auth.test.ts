@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { createTestApp, TEST_PASSWORD } from './helpers.ts'
 
-const { app, pool } = await createTestApp()
-afterAll(() => pool.end())
+const { app, close } = await createTestApp()
+afterAll(close)
 
 const login = (password: string, ip = '10.0.0.1') =>
   app.request('/api/auth/login', {
