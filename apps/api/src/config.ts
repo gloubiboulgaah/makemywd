@@ -1,0 +1,31 @@
+import { z } from 'zod'
+
+const bool = z.enum(['true', 'false']).transform((v) => v === 'true')
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_HOST: z.string().default('127.0.0.1'),
+  API_PORT: z.coerce.number().int().default(3000),
+  DATABASE_URL: z.string().url(),
+  MARTIN_URL: z.string().url().default('http://127.0.0.1:3001'),
+  AUTH_PASSWORD_HASH: z
+    .string()
+    .startsWith('$argon2id$', 'AUTH_PASSWORD_HASH doit être un hash argon2id'),
+  SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  COOKIE_SECURE: bool.default(true),
+  TRUST_PROXY: bool.default(false),
+  BASEMAP_URL: z.string().url().default('https://tiles.openfreemap.org/planet'),
+  GEOCODER_ENABLED: bool.default(false),
+  GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
+})
+
+export type Config = z.infer<typeof envSchema>
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = envSchema.safeParse(env)
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`)
+    throw new Error(`Configuration invalide (.env) :\n${issues.join('\n')}`)
+  }
+  return parsed.data
+}

@@ -1,0 +1,12 @@
+# Martin ne sert que les tuiles réseaux (fonctions PostGIS). Le fond vient d'OpenFreeMap (ADR-002).
+listen_addresses: "0.0.0.0:3000"
+cache_size_mb: 256
+postgres:
+  connection_string: ${DATABASE_URL}
+  auto_publish: false
+  functions:
+    networks:
+      schema: public
+      function: networks_tile
+      minzoom: 0
+      maxzoom: 22

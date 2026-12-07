@@ -4,13 +4,13 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 À chaque fin de phase : lint, typecheck, tests et build verts, ce fichier à jour, récap court.
 
 ## Phase 0 — Fondations
-- [ ] `.gitignore`, docs (SPEC, PLAN, DECISIONS, reference)
-- [ ] Monorepo pnpm (`apps/web`, `apps/api`, `packages/shared`), TS strict, Biome
-- [ ] Docker Compose (db PostGIS, martin)
-- [ ] Hook pre-commit anti-données
-- [ ] Auth (argon2id, session en base) + page vide authentifiée
-- [ ] CI GitHub Actions (lint, typecheck, test)
-- [ ] *Fini quand* `pnpm i && docker compose up -d && pnpm dev` affiche une page authentifiée et lint, typecheck, tests et build passent
+- [x] `.gitignore`, docs (SPEC, PLAN, DECISIONS, reference)
+- [x] Monorepo pnpm (`apps/web`, `apps/api`, `packages/shared`), TS strict, Biome
+- [x] Docker Compose (db PostGIS, martin)
+- [x] Hook pre-commit anti-données
+- [x] Auth (argon2id, session en base) + page vide authentifiée
+- [x] CI GitHub Actions (lint, typecheck, test)
+- [x] *Fini quand* `pnpm i && docker compose up -d && pnpm dev` affiche une page authentifiée et lint, typecheck, tests et build passent
 
 ## Phase 1 — Données et import
 - [ ] Schéma + migrations

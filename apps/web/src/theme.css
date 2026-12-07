@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+/*
+ * Tokens de design — SEULE source de style (SPEC §6).
+ * Le style définitif du site ne doit modifier que ce bloc.
+ * Fonds quasi noirs bleutés sur 3 niveaux, filets 1 px, accent = bleu des routes Nightvision.
+ * Les couleurs de données (dégradés de coloration) vivent dans packages/shared, pas ici.
+ */
+@theme {
+  --color-*: initial;
+  --color-bg: #070b12;
+  --color-panel: #0d1420;
+  --color-raise: #152031;
+  --color-line: #1d2a3d;
+  --color-line-strong: #2c3d57;
+  --color-fg: #d6dfeb;
+  --color-fg-dim: #8a9ab0;
+  --color-fg-faint: #5b6b82;
+  --color-accent: #3b86f7;
+  --color-accent-fg: #8ab9ff;
+  --color-danger: #ff6166;
+  --color-ok: #3fcf8f;
+  --color-warn: #f5b041;
+  --color-transparent: transparent;
+
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --text-xs: 0.6875rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --spacing-nav: 2.25rem;
+}
+
+@layer base {
+  * {
+    border-radius: 0 !important;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-bg text-fg font-sans text-base antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 1px solid var(--color-accent-fg);
+    outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
+}
+
+@layer components {
+  .num {
+    @apply font-mono;
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+  .field {
+    @apply h-8 w-full border border-line-strong bg-bg px-2 text-fg placeholder:text-fg-faint;
+  }
+  .field:focus-visible {
+    @apply border-accent outline-none;
+  }
+  .btn {
+    @apply inline-flex h-8 items-center gap-2 border border-line-strong bg-raise px-3 text-sm text-fg hover:border-accent disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-bg font-medium hover:bg-accent-fg;
+  }
+}

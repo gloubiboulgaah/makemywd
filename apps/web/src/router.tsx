@@ -1,0 +1,65 @@
+import { QueryClient } from '@tanstack/react-query'
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  Outlet,
+  redirect,
+} from '@tanstack/react-router'
+import { meQuery } from './auth.ts'
+import { LoginPage } from './routes/login.tsx'
+import { EmptyPage, Shell } from './ui/Shell.tsx'
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+})
+
+const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Outlet,
+})
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login',
+  component: LoginPage,
+})
+
+/** Toutes les pages applicatives passent par ce garde : pas de session → /login. */
+const appRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'app',
+  beforeLoad: async ({ context }) => {
+    const me = await context.queryClient.ensureQueryData(meQuery)
+    if (!me.authenticated) throw redirect({ to: '/login' })
+  },
+  component: Shell,
+})
+
+const page = <TPath extends string>(path: TPath, title: string, hint: string) =>
+  createRoute({
+    getParentRoute: () => appRoute,
+    path,
+    component: () => <EmptyPage title={title} hint={hint} />,
+  })
+
+const routeTree = rootRoute.addChildren([
+  loginRoute,
+  appRoute.addChildren([
+    page('/', 'Accueil', 'Aucune donnée pour l’instant. Importe un premier fichier depuis Import.'),
+    page('/map', 'Carte', 'La carte arrive en phase 3.'),
+    page('/stats', 'Statistiques', 'Les statistiques arrivent en phase 4.'),
+    page('/upload', 'Import', 'L’import de fichiers CSV arrive en phase 1.'),
+  ]),
+])
+
+export const router = createRouter({
+  routeTree,
+  context: { queryClient },
+  defaultPreload: 'intent',
+})
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}
