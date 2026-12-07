@@ -3,13 +3,13 @@ import {
   CHANNEL_UNKNOWN,
   COLORING_INFO,
   type Coloring,
-  QOS_STOPS,
+  ROBUSTNESS_LABELS,
   SECURITY_COLORS,
-  SECURITY_LABELS,
   SECURITY_UNKNOWN,
+  SEQUENTIAL,
 } from '@makemywd/shared'
 import { Ramp } from './ColoringSelect.tsx'
-import { groundCellSize } from './geo.ts'
+import { cellLevel, groundCellSize } from './geo.ts'
 
 type Props = {
   coloring: Coloring
@@ -32,7 +32,7 @@ function Scale({ coloring }: { coloring: Coloring }) {
   if (coloring === 'security') {
     return (
       <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-        {SECURITY_LABELS.map((l, i) => (
+        {ROBUSTNESS_LABELS.map((l, i) => (
           <Key key={l} color={SECURITY_COLORS[i] ?? SECURITY_UNKNOWN}>
             {l}
           </Key>
@@ -54,15 +54,14 @@ function Scale({ coloring }: { coloring: Coloring }) {
       </ul>
     )
   }
-  // Même sens que le menu Coloring (comme WiGLE) : dense à gauche.
-  const ends = coloring === 'qos' ? ['0', '7'] : ['dense', 'épars']
-  const colors = coloring === 'qos' ? QOS_STOPS.map(([, c]) => c) : COLORING_INFO.density.ramp
+  const seq = SEQUENTIAL[coloring]
+  if (!seq) return null
   return (
     <div className="flex flex-col gap-0.5">
-      <Ramp colors={colors} className="h-2.5 w-full" />
-      <div className="flex justify-between text-fg-dim">
-        <span className={coloring === 'qos' ? 'num' : ''}>{ends[0]}</span>
-        <span className={coloring === 'qos' ? 'num' : ''}>{ends[1]}</span>
+      <Ramp colors={seq.stops.map(([, c]) => c)} className="h-2.5 w-full" />
+      <div className="num flex justify-between text-fg-dim">
+        <span>{seq.ends[0]}</span>
+        <span>{seq.ends[1]}</span>
       </div>
     </div>
   )
@@ -70,9 +69,8 @@ function Scale({ coloring }: { coloring: Coloring }) {
 
 /** Légende de la coloration + ligne d'état (zoom, taille réelle des cellules, curseur). */
 export function Legend({ coloring, zoom, lat, cursor, individualZoom }: Props) {
-  const tileZoom = Math.floor(zoom)
-  const individual = tileZoom >= individualZoom
-  const size = groundCellSize(tileZoom, lat)
+  const individual = zoom >= individualZoom
+  const size = groundCellSize(cellLevel(zoom), lat)
   return (
     <section
       aria-label="Légende"
@@ -90,11 +88,11 @@ export function Legend({ coloring, zoom, lat, cursor, individualZoom }: Props) {
         <dd className="text-fg">{zoom.toFixed(1)}</dd>
         <dt>carré</dt>
         <dd className="text-fg">
-          {individual
-            ? 'un réseau'
-            : size >= 1000
-              ? `${(size / 1000).toFixed(1)} km`
-              : `${Math.round(size)} m`}
+          {size >= 1000
+            ? `${(size / 1000).toFixed(1)} km`
+            : size >= 10
+              ? `${Math.round(size)} m`
+              : `${size.toFixed(1)} m`}
         </dd>
         <dt>curseur</dt>
         <dd className="text-fg">

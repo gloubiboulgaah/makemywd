@@ -31,6 +31,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Martin + `networks_tile` + `grid_cell`, mesure EXPLAIN ANALYZE sur 1 M
 - [x] Styles Nightvision / Standard (OpenFreeMap)
 - [x] Carrés agrégés et individuels, 4 colorations, panneau, fiche réseau, URL
+- [x] Pixels fins à tous les zooms, densité de scans, colorations réseaux / signal / robustesse (ADR-023)
 - [x] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
 
 ## Phase 4 — Statistiques

@@ -16,7 +16,7 @@ const HALF = WORLD / 2
 
 const cellSchema = z
   .string()
-  .regex(/^\d{1,2}\/\d{1,7}\/\d{1,7}$/)
+  .regex(/^\d{1,2}\/\d{1,10}\/\d{1,10}$/)
   .transform((s) => s.split('/').map(Number) as [number, number, number])
   .refine(([z, cx, cy]) => z <= 22 && cx < 2 ** z * 128 && cy < 2 ** z * 128)
 
@@ -144,7 +144,7 @@ export const networkRoutes = new Hono<AppEnv>()
     const bssid = c.req.param('bssid').toLowerCase()
     const { rows } = await c.var.pool.query(
       `SELECT n.bssid, n.net_type AS "netType", n.ssid, n.auth_mode AS "authMode",
-              n.security_level AS "securityLevel", n.channel, n.frequency, n.best_rssi AS "bestRssi",
+              n.security_level AS "securityLevel", n.robustness, n.channel, n.frequency, n.best_rssi AS "bestRssi",
               n.qos, n.obs_count AS "obsCount", n.session_count AS "sessionCount", n.day_count AS "dayCount",
               n.first_seen AS "firstSeen", n.last_seen AS "lastSeen", n.lat, n.lon,
               n.oui_vendor AS "ouiVendor", n.mac_kind AS "macKind", n.moved, n.is_commercial AS "isCommercial",

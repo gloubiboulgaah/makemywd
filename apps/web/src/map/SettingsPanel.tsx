@@ -320,10 +320,10 @@ export function SettingsPanel({
 
       <section aria-label="Aide" className="flex flex-col gap-1 px-3 py-3 text-xs text-fg-dim">
         <p>
-          Zoom {meta.individualZoom} et plus : un carré par réseau, avec son SSID. En dessous,
-          chaque carré regroupe les réseaux de sa cellule.
+          Chaque pixel regroupe les réseaux de sa cellule ; en zoomant, les cellules s’affinent
+          jusqu’au réseau seul. Densité : nombre de scans, du violet (peu) au jaune (beaucoup).
         </p>
-        <p>Antennes cellulaires en bleu en vue détaillée.</p>
+        <p>Zoom {meta.individualZoom} et plus : SSID affichés, clic pour la fiche.</p>
         <p>
           QoS : qualité de l’estimation de position, de 0 à 7, selon le nombre d’observations, de
           sessions, de jours et la répartition autour du réseau.

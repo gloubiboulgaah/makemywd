@@ -127,7 +127,8 @@ describe('networks_tile', () => {
 
   it('grille pré-agrégée et agrégation à la volée donnent les mêmes cellules', async () => {
     await addNetworks(spread)
-    for (const z of [5, 8, 11, 13]) {
+    // Zooms de tuile 4, 6, 8, 12 → niveaux de cellules 5, 7, 9, 13 (pyramide 7, 7, 10, 13).
+    for (const z of [4, 6, 8, 12]) {
       const grid = (await tileAt(z)).cells ?? []
       const live = (await tileAt(z, { from: '2000-01-01' })).cells ?? []
       expect(total(grid)).toBe(40)
@@ -143,13 +144,17 @@ describe('networks_tile', () => {
     }
   })
 
-  it('cellules de 32 unités (128 par tuile), alignées sur la grille de tuile', async () => {
+  it('cellules de 16 unités (256 par tuile), alignées sur la grille de tuile', async () => {
     await addNetworks(spread)
-    for (const f of (await tileAt(13)).cells ?? []) {
-      expect(f.bbox[2] - f.bbox[0]).toBe(32)
-      expect(f.bbox[3] - f.bbox[1]).toBe(32)
-      expect(f.bbox[0] % 32).toBe(0)
-      expect(f.bbox[1] % 32).toBe(0)
+    for (const z of [11, 14]) {
+      const cells = (await tileAt(z)).cells ?? []
+      expect(cells.length).toBeGreaterThan(0)
+      for (const f of cells) {
+        expect(f.bbox[2] - f.bbox[0]).toBe(16)
+        expect(f.bbox[3] - f.bbox[1]).toBe(16)
+        expect(f.bbox[0] % 16).toBe(0)
+        expect(f.bbox[1] % 16).toBe(0)
+      }
     }
   })
 
@@ -162,11 +167,22 @@ describe('networks_tile', () => {
     ])
     const cells = (await tileAt(10)).cells ?? []
     expect(cells).toHaveLength(1)
-    expect(cells[0]?.props).toMatchObject({ n: 4, q: 0, ch: 6, smin: 0, d: -1 })
+    // Tuile 10 → cellules de niveau 11. 4 réseaux scannés une fois :
+    // d = log2(4) − (18 − 11), dn = log2(4) − (13 − 11), signal moyen −70 dBm.
+    expect(cells[0]?.props).toMatchObject({
+      n: 4,
+      o: 4,
+      d: -5,
+      dn: 0,
+      r: -70,
+      q: 0,
+      ch: 6,
+      smin: 0,
+    })
     expect(cells[0]?.props.savg).toBeCloseTo(2.7, 5)
   })
 
-  it('au zoom individuel : un carré de 8 px par réseau avec SSID', async () => {
+  it('au zoom individuel : toujours des cellules fines, plus un point par réseau avec SSID', async () => {
     const near = [0, 1, 2].map((i) => ({
       bssid: `aa:00:00:00:03:0${i}`,
       ssid: `Net ${i}`,
@@ -174,13 +190,46 @@ describe('networks_tile', () => {
     }))
     await addNetworks(near)
     const layers = await tileAt(16)
-    expect(layers.cells).toBeUndefined()
+    expect(total(layers.cells)).toBe(3)
+    // Au-delà du niveau source 16, les cellules grossissent : 32 unités à la tuile 16.
+    for (const f of layers.cells ?? []) expect(f.bbox[2] - f.bbox[0]).toBe(32)
     const nets = layers.networks ?? []
     expect(nets.map((f) => f.props.bssid).sort()).toEqual(near.map((n) => n.bssid))
     for (const f of nets) {
-      expect(f.bbox[2] - f.bbox[0]).toBe(64)
-      expect(f.props).toMatchObject({ t: 'wifi', ssid: expect.any(String), q: expect.any(Number) })
+      expect(f.bbox[2] - f.bbox[0]).toBe(0)
+      expect(f.props).toMatchObject({ t: 'wifi', ssid: expect.any(String), o: 1 })
     }
+    expect((await tileAt(15)).networks).toBeUndefined()
+  })
+
+  it('densité = nombre de scans : 4 scans valent 0, chaque quadruplement +2', async () => {
+    await addNetworks(
+      Array.from({ length: 16 }, (_, i) => ({ bssid: 'aa:00:00:00:04:01', day: 1 + i })),
+    )
+    const cells = (await tileAt(15)).cells ?? []
+    expect(cells).toHaveLength(1)
+    expect(cells[0]?.props).toMatchObject({ n: 1, o: 16, d: 2, dn: 0 })
+    // Au-delà du niveau source, l'échelle ne monte plus ; en dessous, un point de moins par niveau.
+    expect((await tileAt(20)).cells?.[0]?.props.d).toBe(2)
+    expect((await tileAt(12)).cells?.[0]?.props.d).toBe(-1)
+  })
+
+  it('robustesse : niveau de sécurité moins les failles WPS et TKIP', async () => {
+    const r = async (level: number | null, auth: string | null) =>
+      (
+        await pool.query<{ r: number | null }>('SELECT network_robustness($1, $2) AS r', [
+          level,
+          auth,
+        ])
+      ).rows[0]?.r
+    expect(await r(null, null)).toBeNull()
+    expect(await r(0, '[ESS]')).toBe(0)
+    expect(await r(1, '[WEP][WPS]')).toBe(1)
+    expect(await r(3, '[WPA2-PSK-CCMP][ESS]')).toBe(3)
+    expect(await r(3, '[WPA2-PSK-CCMP][WPS][ESS]')).toBe(2)
+    expect(await r(3, '[WPA-PSK-TKIP][WPA2-PSK-CCMP+TKIP][WPS][ESS]')).toBe(1)
+    expect(await r(2, '[WPA-PSK-TKIP][WPS]')).toBe(1)
+    expect(await r(5, '[WPA3-SAE-CCMP][ESS]')).toBe(5)
   })
 
   it('filtres : SSID partiel, préfixe BSSID, type, FreeNet, commercial, dates', async () => {

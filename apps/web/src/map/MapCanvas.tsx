@@ -57,33 +57,25 @@ function networkLayers(o: Opts): LayerSpecification[] {
   const night = o.view === 'nightvision'
   return [
     {
+      // Cellules à tous les zooms : des pixels de 2 à 4 px qui s'affinent en zoomant (ADR-023).
       id: 'nw-cells',
       type: 'fill',
       source: SOURCE,
       'source-layer': 'cells',
-      maxzoom: o.individualZoom,
-      paint: {
-        'fill-color': fillColor(o.coloring, 'cells'),
-        'fill-antialias': false,
-        'fill-opacity': 0.92,
-      },
-    },
-    {
-      id: 'nw-networks',
-      type: 'fill',
-      source: SOURCE,
-      'source-layer': 'networks',
-      minzoom: o.individualZoom,
-      paint: { 'fill-color': fillColor(o.coloring, 'networks'), 'fill-antialias': false },
+      paint: { 'fill-color': fillColor(o.coloring), 'fill-antialias': false },
     },
     {
       id: 'nw-selected',
-      type: 'line',
+      type: 'circle',
       source: SOURCE,
       'source-layer': 'networks',
-      minzoom: o.individualZoom,
       filter: ['==', ['get', 'bssid'], o.selected ?? ''],
-      paint: { 'line-color': night ? '#ffffff' : '#000000', 'line-width': 2 },
+      paint: {
+        'circle-radius': 7,
+        'circle-color': 'rgba(0, 0, 0, 0)',
+        'circle-stroke-color': night ? '#ffffff' : '#000000',
+        'circle-stroke-width': 1.5,
+      },
     },
   ]
 }
@@ -98,11 +90,12 @@ function labelLayer(o: Opts): LayerSpecification {
     minzoom: o.individualZoom,
     layout: {
       visibility: o.labels ? 'visible' : 'none',
+      'text-optional': true,
       'text-field': ['get', 'ssid'],
       'text-font': FONT,
       'text-size': 11,
       'text-anchor': 'left',
-      'text-offset': [0.8, 0],
+      'text-offset': [0.6, 0],
       'text-max-width': 14,
     },
     paint: {
@@ -122,6 +115,7 @@ function fullStyle(o: Opts): StyleSpecification {
     ...base,
     sources: {
       ...base.sources,
+      // 256 cellules par tuile de 512 px → pixels de 2 à 4 px à tous les zooms (ADR-023).
       [SOURCE]: { type: 'vector', tiles: [tilesUrl(o.filter)], minzoom: 0, maxzoom: 20 },
     },
     layers: [
@@ -197,7 +191,8 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
     map.on('load', emitMove)
     map.on('moveend', emitMove)
 
-    const layers = ['nw-cells', 'nw-networks']
+    // Un SSID cliqué ouvre sa fiche ; sinon la cellule sous le curseur.
+    const layers = ['nw-labels', 'nw-cells']
     map.on('mousemove', (e) => {
       latest.current.onCursor({ lat: e.lngLat.lat, lon: e.lngLat.lng })
       const hit = map.queryRenderedFeatures(e.point, { layers }).length > 0
@@ -230,8 +225,7 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
   useEffect(() => {
     const map = mapRef.current
     if (!map?.getLayer('nw-cells')) return
-    map.setPaintProperty('nw-cells', 'fill-color', fillColor(coloring, 'cells'))
-    map.setPaintProperty('nw-networks', 'fill-color', fillColor(coloring, 'networks'))
+    map.setPaintProperty('nw-cells', 'fill-color', fillColor(coloring))
   }, [coloring])
 
   useEffect(() => {

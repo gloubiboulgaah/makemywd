@@ -8,6 +8,12 @@ export const toMercator = (lon: number, lat: number) => ({
   y: (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * WORLD) / (2 * Math.PI),
 })
 
+/** Niveau source des cellules (≈ 3 m en France) : au-delà, elles grossissent avec le zoom (ADR-023). */
+export const SOURCE_LEVEL = 16
+
+/** Niveau des cellules affichées à ce zoom (256 par tuile : niveau = zoom de tuile + 1). */
+export const cellLevel = (zoom: number) => Math.min(Math.floor(zoom) + 1, SOURCE_LEVEL)
+
 /** Côté d'une cellule agrégée en mètres Mercator au zoom de tuile z (128 cellules par tuile). */
 export const cellSize = (z: number) => WORLD / 2 ** z / 128
 

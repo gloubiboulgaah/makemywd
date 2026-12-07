@@ -1,12 +1,10 @@
 import {
-  CELL_TOWER_COLOR,
   CHANNEL_BANDS,
   CHANNEL_UNKNOWN,
   type Coloring,
-  DENSITY_STOPS,
-  QOS_STOPS,
   SECURITY_COLORS,
   SECURITY_UNKNOWN,
+  SEQUENTIAL,
   type Stop,
 } from '@makemywd/shared'
 import type { ExpressionSpecification } from 'maplibre-gl'
@@ -32,18 +30,10 @@ const channel = (): ExpressionSpecification => {
   return ['case', ...cases, CHANNEL_UNKNOWN] as ExpressionSpecification
 }
 
-/** Réseau individuel : son niveau exact. */
-const securityLevel = (): ExpressionSpecification =>
-  [
-    'match',
-    ['to-number', ['get', 'sec'], -1],
-    ...SECURITY_COLORS.flatMap((c, i) => [i, c]),
-    SECURITY_UNKNOWN,
-  ] as unknown as ExpressionSpecification
-
 /**
- * Cellule agrégée : sécurité moyenne (savg), interpolée entre les couleurs des niveaux.
- * La plus fragile (smin) colorerait presque toute cellule dense en rouge (ADR-021).
+ * Sécurité moyenne de la cellule (savg), interpolée entre les couleurs des niveaux ; une cellule
+ * d'un seul réseau prend son niveau exact. La plus fragile (smin) colorerait presque toute cellule
+ * dense en rouge (ADR-021).
  */
 const securityAverage = (): ExpressionSpecification => [
   'case',
@@ -59,27 +49,10 @@ const securityAverage = (): ExpressionSpecification => [
  * Couleur de remplissage d'un carré. Changer de coloration ne recharge pas les tuiles :
  * seule la propriété `fill-color` change (ADR-007).
  */
-export function fillColor(
-  coloring: Coloring,
-  layer: 'cells' | 'networks',
-): ExpressionSpecification {
-  let expr: ExpressionSpecification
-  switch (coloring) {
-    case 'density':
-      expr = interpolate(['to-number', ['get', 'd'], 0], DENSITY_STOPS)
-      break
-    case 'qos':
-      expr = interpolate(['to-number', ['get', 'q'], 0], QOS_STOPS)
-      break
-    case 'channel':
-      expr = channel()
-      break
-    case 'security':
-      expr = layer === 'cells' ? securityAverage() : securityLevel()
-      break
-  }
-  // Antennes cellulaires en bleu en vue individuelle, comme WiGLE.
-  return layer === 'networks'
-    ? ['case', ['==', ['get', 't'], 'cell'], CELL_TOWER_COLOR, expr]
-    : expr
+export function fillColor(coloring: Coloring): ExpressionSpecification {
+  if (coloring === 'channel') return channel()
+  if (coloring === 'security') return securityAverage()
+  const seq = SEQUENTIAL[coloring]
+  if (!seq) throw new Error(`coloration inconnue : ${coloring}`)
+  return interpolate(['to-number', ['get', seq.prop], seq.stops[0]?.[0] ?? 0], seq.stops)
 }

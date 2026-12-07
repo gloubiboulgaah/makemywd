@@ -3,7 +3,10 @@ import type { Coloring } from './map.ts'
 
 export type Stop = readonly [value: number, color: string]
 
-/** Densité : d = log2(réseaux par cellule) ramené au zoom 13. Épars violet → dense jaune. */
+// Chaque coloration a sa propre famille de teintes (ADR-023) : feu (scans), glace (réseaux),
+// gris → blanc (signal), sable (QoS), catégoriel (canal), rouge → vert (robustesse).
+
+/** Densité de scans : d = log2(scans) − (18 − niveau), voir scan_density. Peu violet → beaucoup jaune. */
 export const DENSITY_STOPS: Stop[] = [
   [0, '#6a1bff'],
   [1, '#b31ee6'],
@@ -13,16 +16,41 @@ export const DENSITY_STOPS: Stop[] = [
   [6, '#ffe81a'],
 ]
 
-/** QoS 0 (rouge) → 7 (vert). */
-export const QOS_STOPS: Stop[] = [
-  [0, '#ff2a1a'],
-  [2, '#ff8c1a'],
-  [3.5, '#ffe81a'],
-  [5, '#a6f01e'],
-  [7, '#22e83a'],
+/** Densité de réseaux : dn = log2(réseaux) ramené à la cellule de 38 m. Épars bleu nuit → dense glace. */
+export const NETWORK_STOPS: Stop[] = [
+  [0, '#1a5577'],
+  [2, '#1488b0'],
+  [4, '#2cc4e6'],
+  [6, '#d2f7ff'],
 ]
 
-/** Sécurité 0 (ouvert, le plus fragile) → 5 (WPA3/OWE). */
+/** Signal moyen reçu (meilleur RSSI des réseaux, dBm) : faible gris → fort blanc. */
+export const SIGNAL_STOPS: Stop[] = [
+  [-95, '#4d5562'],
+  [-80, '#7f8896'],
+  [-65, '#bcc3cd'],
+  [-45, '#ffffff'],
+]
+
+/** QoS 0 (estimation fragile) → 7 (sûre) : bronze → sable clair. */
+export const QOS_STOPS: Stop[] = [
+  [0, '#6b4420'],
+  [2.5, '#a06c34'],
+  [5, '#d8a462'],
+  [7, '#f6dcb2'],
+]
+
+/** Colorations à dégradé continu : propriété de la cellule, paliers et libellés des extrémités. */
+export const SEQUENTIAL: Partial<
+  Record<Coloring, { prop: string; stops: Stop[]; ends: [string, string] }>
+> = {
+  density: { prop: 'd', stops: DENSITY_STOPS, ends: ['peu scanné', 'très scanné'] },
+  networks: { prop: 'dn', stops: NETWORK_STOPS, ends: ['épars', 'dense'] },
+  signal: { prop: 'r', stops: SIGNAL_STOPS, ends: ['−95 dBm', '−45 dBm'] },
+  qos: { prop: 'q', stops: QOS_STOPS, ends: ['0', '7'] },
+}
+
+/** Sécurité et robustesse 0 (ouvert, le plus fragile) → 5 (WPA3/OWE, sans faille connue). */
 export const SECURITY_COLORS = [
   '#ff2a2a',
   '#ff5a1f',
@@ -40,6 +68,22 @@ export const SECURITY_LABELS = [
   'WPA2-Enterprise, WPA2/WPA3',
   'WPA3-SAE, OWE',
 ] as const
+/** Robustesse = niveau de sécurité moins les failles WPS et TKIP (network_robustness en SQL). */
+export const ROBUSTNESS_LABELS = [
+  'Ouvert',
+  'WEP, ou cumul de failles',
+  'WPA/TKIP, ou WPA2 + WPS',
+  'WPA2-PSK sans faille',
+  'WPA2-Enterprise, WPA2/WPA3',
+  'WPA3-SAE, OWE',
+] as const
+/** Failles repérées dans la chaîne AuthMode (affichage). */
+export function securityFlaws(auth: string | null | undefined): string[] {
+  const a = (auth ?? '').toUpperCase()
+  return [a.includes('WPS') && 'WPS', a.includes('TKIP') && 'TKIP'].filter((f): f is string =>
+    Boolean(f),
+  )
+}
 
 /** Canaux codés par bande (6 GHz = 1000 + canal) : bleu clair 2,4 GHz, orange 5 GHz, rose 6 GHz. */
 export const CHANNEL_BANDS = [
@@ -49,27 +93,24 @@ export const CHANNEL_BANDS = [
 ] as const
 export const CHANNEL_UNKNOWN = '#6b7685'
 
-/** Couleur des antennes cellulaires en vue individuelle (comme WiGLE : « cell tower: blue »). */
-export const CELL_TOWER_COLOR = '#3b86f7'
+const ramp = (stops: Stop[]) => stops.map(([, c]) => c)
 
 export const COLORING_INFO: Record<
   Coloring,
   { label: string; description: string; ramp: string[] }
 > = {
-  density: {
-    label: 'density',
-    description: 'Densité de réseaux',
-    ramp: [...DENSITY_STOPS].reverse().map(([, c]) => c),
-  },
-  qos: { label: 'QoS', description: 'Qualité de l’estimation', ramp: QOS_STOPS.map(([, c]) => c) },
+  density: { label: 'scans', description: 'Densité de scans', ramp: ramp(DENSITY_STOPS) },
+  networks: { label: 'networks', description: 'Densité de réseaux', ramp: ramp(NETWORK_STOPS) },
+  signal: { label: 'signal', description: 'Force du signal reçu', ramp: ramp(SIGNAL_STOPS) },
+  qos: { label: 'QoS', description: 'Qualité de l’estimation', ramp: ramp(QOS_STOPS) },
   channel: {
     label: 'channel',
     description: 'Canal Wi-Fi, par bande',
     ramp: CHANNEL_BANDS.flatMap((b) => [...b.colors]),
   },
   security: {
-    label: 'security',
-    description: 'Fragilité de la sécurité',
+    label: 'robustness',
+    description: 'Robustesse : sécurité et failles',
     ramp: [...SECURITY_COLORS],
   },
 }

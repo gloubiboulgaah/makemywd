@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { cellIdFromPolygon, cellSize, parseLatLon, toMercator } from './geo.ts'
+import {
+  cellIdFromPolygon,
+  cellLevel,
+  cellSize,
+  parseLatLon,
+  SOURCE_LEVEL,
+  toMercator,
+} from './geo.ts'
 
 describe('geo', () => {
   it('retrouve la cellule à partir de son polygone', () => {
@@ -32,5 +39,13 @@ describe('geo', () => {
     expect(parseLatLon('-33.9 18.4')).toEqual({ lat: -33.9, lon: 18.4 })
     expect(parseLatLon('Lyon')).toBeNull()
     expect(parseLatLon('95, 4')).toBeNull()
+  })
+})
+
+describe('cellLevel', () => {
+  it('niveau = zoom de tuile + 1, plafonné au niveau source', () => {
+    expect(cellLevel(12.6)).toBe(13)
+    expect(cellLevel(15)).toBe(16)
+    expect(cellLevel(19.2)).toBe(SOURCE_LEVEL)
   })
 })

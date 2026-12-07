@@ -47,7 +47,7 @@ export const mapFilterSchema = z
   .strict()
 export type MapFilter = z.infer<typeof mapFilterSchema>
 
-export const COLORINGS = ['density', 'qos', 'channel', 'security'] as const
+export const COLORINGS = ['density', 'networks', 'signal', 'qos', 'channel', 'security'] as const
 export type Coloring = (typeof COLORINGS)[number]
 export const VIEWS = ['nightvision', 'standard'] as const
 export type MapView = (typeof VIEWS)[number]
@@ -114,6 +114,8 @@ export type NetworkDetail = {
   ssid: string | null
   authMode: string | null
   securityLevel: number | null
+  /** Niveau de sécurité diminué des failles WPS / TKIP (0–5). */
+  robustness: number | null
   channel: number | null
   frequency: number | null
   bestRssi: number

@@ -4,9 +4,10 @@ import {
   SECURITY_COLORS,
   SECURITY_LABELS,
   SECURITY_UNKNOWN,
+  securityFlaws,
 } from '@makemywd/shared'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fmtDate } from '../format.ts'
 import { cellQuery, networkQuery } from './api.ts'
 import type { MapPick } from './MapCanvas.tsx'
@@ -84,6 +85,29 @@ function NetworkCard({ bssid, onBack }: { bssid: string; onBack?: () => void }) 
         <Row k="Type">{TYPE_LABELS[n.netType] ?? n.netType}</Row>
         <Row k="Sécurité">
           <SecurityValue level={n.securityLevel} auth={n.authMode} />
+        </Row>
+        <Row k="Robustesse">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Swatch
+              color={
+                n.robustness === null
+                  ? SECURITY_UNKNOWN
+                  : (SECURITY_COLORS[n.robustness] ?? SECURITY_UNKNOWN)
+              }
+            />
+            {n.robustness === null ? (
+              <span className="text-fg-faint">Inconnue</span>
+            ) : (
+              <span className="num">{n.robustness} / 5</span>
+            )}
+            <span className="text-xs text-fg-dim">
+              {securityFlaws(n.authMode).length > 0
+                ? `failles : ${securityFlaws(n.authMode).join(', ')}`
+                : n.robustness !== null && n.robustness >= 2
+                  ? 'aucune faille repérée'
+                  : ''}
+            </span>
+          </span>
         </Row>
         <Row k="Canal">
           {n.channel === null ? (
@@ -258,6 +282,26 @@ function CellList({
   )
 }
 
+/** Cellule d'un seul réseau (pixel source) : sa fiche directement. */
+function SingleCell({
+  cell,
+  filter,
+  onSelect,
+}: {
+  cell: string
+  filter: MapFilter
+  onSelect: (bssid: string | null) => void
+}) {
+  const q = useQuery(cellQuery(cell, filter, 0))
+  const bssid = q.data?.items[0]?.bssid
+  useEffect(() => {
+    if (bssid) onSelect(bssid)
+  }, [bssid, onSelect])
+  if (q.isError) return <p className="p-3 text-sm text-danger">{q.error.message}</p>
+  if (!bssid) return <p className="p-3 text-sm text-fg-dim">Chargement…</p>
+  return <NetworkCard bssid={bssid} />
+}
+
 type Props = {
   pick: MapPick
   filter: MapFilter
@@ -269,10 +313,11 @@ type Props = {
 export function Inspector({ pick, filter, onSelect, onClose }: Props) {
   const [opened, setOpened] = useState<string | null>(null)
   const key = pick.kind === 'cell' ? pick.cell : pick.bssid
+  const single = pick.kind === 'network' || pick.n === 1
   return (
     <section
       key={key}
-      aria-label={pick.kind === 'cell' ? 'Réseaux de la cellule' : 'Fiche réseau'}
+      aria-label={single ? 'Fiche réseau' : 'Réseaux de la cellule'}
       className="pointer-events-auto relative flex max-h-full w-88 max-w-[calc(100vw-2rem)] flex-col border border-line-strong bg-panel"
     >
       <button
@@ -288,6 +333,8 @@ export function Inspector({ pick, filter, onSelect, onClose }: Props) {
       <div className="flex min-h-0 flex-col overflow-y-auto">
         {pick.kind === 'network' ? (
           <NetworkCard bssid={pick.bssid} />
+        ) : pick.n === 1 ? (
+          <SingleCell cell={pick.cell} filter={filter} onSelect={onSelect} />
         ) : opened ? (
           <NetworkCard
             bssid={opened}
