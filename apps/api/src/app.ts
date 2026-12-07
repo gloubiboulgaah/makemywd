@@ -13,6 +13,7 @@ import type { Jobs } from './jobs/queue.ts'
 import { authRoutes } from './routes/auth.ts'
 import { importRoutes } from './routes/imports.ts'
 import { mapRoutes, networkRoutes } from './routes/map.ts'
+import { statsRoutes } from './routes/stats.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 
 export type AppDeps = {
@@ -64,6 +65,7 @@ export function createApp(deps: AppDeps) {
   app.route('/api/imports', importRoutes)
   app.route('/api/map', mapRoutes)
   app.route('/api/networks', networkRoutes)
+  app.route('/api/stats', statsRoutes)
 
   // Proxy vers Martin, jamais exposé directement (ADR-004). Le cookie n'est pas transmis.
   // Seules les tuiles réseaux passent, avec des filtres validés (ADR-021).

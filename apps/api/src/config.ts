@@ -22,6 +22,18 @@ const envSchema = z.object({
   BASEMAP_URL: z.string().url().default('https://tiles.openfreemap.org/planet'),
   GEOCODER_ENABLED: bool.default(false),
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
+  // Fuseau des statistiques (« aujourd'hui », jours des séries).
+  STATS_TZ: z
+    .string()
+    .default('Europe/Paris')
+    .refine((tz) => {
+      try {
+        new Intl.DateTimeFormat('fr', { timeZone: tz })
+        return true
+      } catch {
+        return false
+      }
+    }, 'fuseau horaire IANA inconnu'),
 })
 
 export type Config = z.infer<typeof envSchema>

@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 // Le mot de passe de test est lu dans E2E_PASSWORD (jamais commité).
 export default defineConfig({
   testDir: './e2e',
+  // Une connexion à la fois par IP (limiteur argon2, routes/auth.ts) : specs en série.
+  workers: 1,
   outputDir: '../../test-results',
   reporter: [['list'], ['html', { outputFolder: '../../playwright-report', open: 'never' }]],
   use: { baseURL: 'http://127.0.0.1:5173', viewport: { width: 1440, height: 900 } },
