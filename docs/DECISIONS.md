@@ -153,3 +153,22 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
 - Carte (2/3) : même `MapCanvas` que `/map`, avec les préférences enregistrées et la légende, sans panneau ;
   « Ouvrir en plein écran » transmet la caméra courante. MapLibre et ECharts restent chargés à la demande.
 - Les briques de `/stats` (anneaux, séries, panneaux) sont partagées dans `stats/ui.tsx`.
+
+## ADR-026 — Position affinée par la force du signal
+- Constat : le barycentre pondéré reste dans l'enveloppe des points d'observation, donc un réseau vu depuis
+  une trace GPS est toujours placé sur la trace.
+- `refine_positions` (migration 0008, appelée par `recalc_networks` après l'estimation) cherche, autour du
+  barycentre de la meilleure grappe, la position qui minimise la variance pondérée de `rssi + 10·n·log10(d)`
+  (affaiblissement log-distance ; la puissance d'émission P0 est inconnue donc éliminée). Candidats : barycentre
+  + 7 anneaux (10 à 150 m) × 16 directions ; pénalité `lambda`·(écart/50 m)² pour rester près de la trace à score égal.
+- Garde-fous : wifi/ble/bt uniquement (pas les cellules) ; au moins 4 observations ; écart-type latéral de la trace
+  ≥ 10 m. Sur une trace rectiligne le côté est indéterminé (symétrie miroir) : le barycentre est conservé.
+- Réglages dans `app_setting.trilateration` (`min_obs`, `exponent` = 3, `lambda`, `min_spread_m`, `max_offset_m`).
+- Test : trace en L, point d'accès à 48 m du barycentre → erreur 13 m au lieu de 48 m.
+- Limite : un réseau vu une ou deux fois reste au point GPS ; il faut plusieurs passes de directions différentes.
+  Après la mise à jour : `pnpm mwd recalc` pour réestimer l'existant.
+
+## ADR-027 — Routes du fond masquables
+- Option `roads` (défaut vrai) dans l'état de carte (URL, « Set default ») : masque lignes, lueur, bordures et noms
+  de rues du fond ; les voies ferrées restent. Bascule par visibilité des couches, sans recharger le style.
+

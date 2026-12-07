@@ -9,7 +9,7 @@ import type {
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { basemapStyle } from './basemap.ts'
+import { basemapStyle, isRoadLayer } from './basemap.ts'
 import { fillColor } from './colorings.ts'
 import { cellIdFromPolygon } from './geo.ts'
 
@@ -22,6 +22,7 @@ export type MapCanvasProps = {
   view: MapView
   coloring: Coloring
   labels: boolean
+  roads: boolean
   filter: MapFilter
   individualZoom: number
   selected: string | null
@@ -50,7 +51,7 @@ function tilesUrl(filter: MapFilter) {
 
 type Opts = Pick<
   MapCanvasProps,
-  'view' | 'coloring' | 'labels' | 'filter' | 'individualZoom' | 'selected' | 'basemapUrl'
+  'view' | 'coloring' | 'labels' | 'roads' | 'filter' | 'individualZoom' | 'selected' | 'basemapUrl'
 >
 
 function networkLayers(o: Opts): LayerSpecification[] {
@@ -108,7 +109,7 @@ function labelLayer(o: Opts): LayerSpecification {
 
 /** Fond + réseaux : les carrés sous les libellés du fond, les SSID tout en haut. */
 function fullStyle(o: Opts): StyleSpecification {
-  const base = basemapStyle(o.view, o.basemapUrl)
+  const base = basemapStyle(o.view, o.basemapUrl, o.roads)
   const firstSymbol = base.layers.findIndex((l) => l.type === 'symbol')
   const at = firstSymbol < 0 ? base.layers.length : firstSymbol
   return {
@@ -209,7 +210,7 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
     }
   }, [])
 
-  const { view, basemapUrl, coloring, labels, filter, selected } = props
+  const { view, basemapUrl, coloring, labels, roads, filter, selected } = props
   const tiles = tilesUrl(filter)
 
   // Changement de fond : diff de style, la source des réseaux est conservée.
@@ -233,6 +234,14 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
     if (map?.getLayer('nw-labels'))
       map.setLayoutProperty('nw-labels', 'visibility', labels ? 'visible' : 'none')
   }, [labels])
+
+  // Routes : bascule de visibilité sans recharger le style (le style neuf les crée déjà masquées).
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map?.isStyleLoaded()) return
+    for (const l of map.getStyle().layers)
+      if (isRoadLayer(l.id)) map.setLayoutProperty(l.id, 'visibility', roads ? 'visible' : 'none')
+  }, [roads])
 
   useEffect(() => {
     const src = mapRef.current?.getSource<VectorTileSource>(SOURCE)

@@ -60,6 +60,8 @@ export const mapStateSchema = z.object({
   coloring: z.enum(COLORINGS).optional(),
   view: z.enum(VIEWS).optional(),
   labels: z.boolean().optional(),
+  /** Tracé des routes du fond (lignes, lueur, noms) ; affiché par défaut. */
+  roads: z.boolean().optional(),
   ssid: z.string().max(64).optional(),
   bssid: z.string().max(32).optional(),
   from: isoDate.optional(),

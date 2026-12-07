@@ -151,6 +151,24 @@ const COMMANDS = {
       return 0
     },
   ],
+  recalc: [
+    'Réestime la position de tous les réseaux (après une mise à jour de l’algorithme), par lots de 5 000',
+    () =>
+      psql(`DO $$
+DECLARE ids text[]; total integer := 0;
+BEGIN
+  LOOP
+    SELECT array_agg(bssid) INTO ids FROM (
+      SELECT bssid FROM network WHERE bssid > coalesce((SELECT current_setting('mwd.last', true)), '')
+      ORDER BY bssid LIMIT 5000) t;
+    EXIT WHEN ids IS NULL;
+    PERFORM recalc_networks(ids);
+    PERFORM set_config('mwd.last', ids[array_length(ids, 1)], false);
+    total := total + array_length(ids, 1);
+    RAISE NOTICE '% réseaux recalculés', total;
+  END LOOP;
+END $$;`),
+  ],
   seed: [
     'Génère et importe 3 fichiers de démo synthétiques (--files, --networks, --steps)',
     () => run('pnpm', ['db:seed:synthetic', '--', '--import', ...args]),

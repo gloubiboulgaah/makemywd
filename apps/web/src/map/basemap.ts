@@ -317,7 +317,10 @@ function layers(p: Palette): LayerSpecification[] {
   return L
 }
 
-export function basemapStyle(view: MapView, basemapUrl: string): StyleSpecification {
+/** Couches du tracé routier : lignes, lueur, bordures et noms de rues (pas les voies ferrées). */
+export const isRoadLayer = (id: string) => id.startsWith('road-') || id === 'label-road'
+
+export function basemapStyle(view: MapView, basemapUrl: string, roads = true): StyleSpecification {
   return {
     version: 8,
     sources: {
@@ -328,6 +331,10 @@ export function basemapStyle(view: MapView, basemapUrl: string): StyleSpecificat
           '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
       },
     },
-    layers: layers(view === 'standard' ? DAY : NIGHT),
+    layers: layers(view === 'standard' ? DAY : NIGHT).map((l) =>
+      !roads && isRoadLayer(l.id)
+        ? { ...l, layout: { ...l.layout, visibility: 'none' as const } }
+        : l,
+    ),
   }
 }

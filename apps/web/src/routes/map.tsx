@@ -40,6 +40,7 @@ function MapScreen() {
     coloring: state.coloring ?? 'density',
     view: state.view ?? 'nightvision',
     labels: state.labels ?? true,
+    roads: state.roads ?? true,
   }
   const filters: Filters = {
     ssid: state.ssid,
@@ -82,6 +83,7 @@ function MapScreen() {
           view={display.view}
           coloring={display.coloring}
           labels={display.labels}
+          roads={display.roads}
           filter={filter}
           individualZoom={meta.individualZoom}
           selected={selected}

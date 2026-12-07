@@ -72,6 +72,13 @@ test('carte : tuiles, coloration, filtres dans l’URL, fiche réseau', async ({
     'Qualité de l’estimation',
   )
 
+  // Routes du fond : masquables, reflété dans l'URL.
+  await page.getByLabel('Masquer les routes').check()
+  await expect(page).toHaveURL(/roads=false/)
+  await page.screenshot({ path: '../../test-results/map-sans-routes.png' })
+  await page.getByLabel('Masquer les routes').uncheck()
+  await expect(page).not.toHaveURL(/roads=false/)
+
   // Filtre SSID : appliqué par « Filtrer », reflété dans l'URL et dans l'URL des tuiles.
   const filtered = page.waitForResponse(
     (r) => r.url().includes('/tiles/networks/') && r.url().includes('ssid=Livebox'),

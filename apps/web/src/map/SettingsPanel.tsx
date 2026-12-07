@@ -16,7 +16,7 @@ export type Filters = Pick<
   MapState,
   'ssid' | 'bssid' | 'from' | 'to' | 'types' | 'freenet' | 'commercial'
 >
-export type Display = { coloring: Coloring; view: MapView; labels: boolean }
+export type Display = { coloring: Coloring; view: MapView; labels: boolean; roads: boolean }
 
 type Props = {
   meta: MapMeta
@@ -282,6 +282,9 @@ export function SettingsPanel({
         </div>
         <Check checked={!display.labels} onChange={(v) => onDisplay({ labels: !v })}>
           Masquer les SSID
+        </Check>
+        <Check checked={!display.roads} onChange={(v) => onDisplay({ roads: !v })}>
+          Masquer les routes
         </Check>
         <fieldset className="flex items-center gap-3">
           <legend className="sr-only">Fond de carte</legend>
