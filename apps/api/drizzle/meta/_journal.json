@@ -22,6 +22,20 @@
       "when": 1796655338655,
       "tag": "0002_import_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796660770216,
+      "tag": "0003_estimation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796660866874,
+      "tag": "0004_qos_spread",
+      "breakpoints": true
     }
   ]
 }

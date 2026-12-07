@@ -12,7 +12,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate.ts",
     "auth:hash": "node src/auth/hash-cli.ts",
-    "db:seed:synthetic": "node --env-file-if-exists=../../.env src/seed/cli.ts"
+    "db:seed:synthetic": "node --env-file-if-exists=../../.env src/seed/cli.ts",
+    "data:oui": "node --env-file-if-exists=../../.env src/data/oui.ts",
+    "data:admin": "node --env-file-if-exists=../../.env src/data/admin.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

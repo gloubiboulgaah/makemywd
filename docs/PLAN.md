@@ -22,10 +22,10 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] *Fini quand* 3 fichiers en parallèle montrent leur progression et que la suppression remet les compteurs à l'identique
 
 ## Phase 2 — Estimation
-- [ ] DBSCAN par réseau, barycentre pondéré, meilleure grappe, drapeau « déplacé »
-- [ ] QoS 0–7, recalcul incrémental
-- [ ] OUI (`data:oui`), limites administratives (`data:admin`)
-- [ ] *Fini quand* tous les tests SPEC §3 passent
+- [x] DBSCAN par réseau, barycentre pondéré, meilleure grappe, drapeau « déplacé »
+- [x] QoS 0–7, recalcul incrémental
+- [x] OUI (`data:oui`), limites administratives (`data:admin`)
+- [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte
 - [ ] Martin + `networks_tile` + `grid_cell`, mesure EXPLAIN ANALYZE sur 1 M

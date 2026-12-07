@@ -55,6 +55,6 @@ export async function createTestApp(opts: { jobs?: boolean } = {}) {
 /** Vide les données importées (jamais la base de dev : TEST_DATABASE_URL uniquement). */
 export async function resetData(pool: import('pg').Pool) {
   await pool.query(
-    'TRUNCATE source_file, observation, network, import_reject RESTART IDENTITY CASCADE',
+    'TRUNCATE source_file, observation, network, network_cluster, import_reject RESTART IDENTITY CASCADE',
   )
 }

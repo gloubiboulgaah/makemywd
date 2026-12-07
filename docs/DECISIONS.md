@@ -64,3 +64,16 @@ En phase 1, `recalc_networks` calcule un barycentre pondéré (`obs_weight`) de 
 
 ## ADR-018 — Rejets
 Motifs : identifiant absent, type inconnu, horodatage invalide (avant 2000 ou plus d'un jour dans le futur), coordonnées absentes, 0,0, hors bornes, précision > `GPS_MAX_ACCURACY_M` (50 m par défaut), RSSI hors [-130, -1], ligne tronquée. Les 1 000 premiers rejets d'un fichier sont gardés ligne par ligne pour le rapport téléchargeable ; au-delà, seulement comptés.
+
+## ADR-019 — QoS : étalement 2D au lieu de la couverture angulaire
+La SPEC demandait la « couverture angulaire des observations autour du barycentre ». Test à l'appui, elle ne détecte pas un réseau vu d'un seul côté : le barycentre pondéré est toujours *au milieu* des observations, donc des points alignés sur une route couvrent ~180° vus de lui.
+Décision : mesurer l'**étalement 2D** de la meilleure grappe, `√(λmin/λmax)` des valeurs propres de la covariance des positions (en mètres). ≈ 0 pour une ligne ou un arc (vu d'un seul côté), ≈ 1 quand les observations entourent le réseau. Nul sous 3 points ou si l'écart-type sur l'axe principal est < 5 m (voiture stationnée + bruit GPS).
+QoS = observations (1 → 0, 2–4 → 1, ≥ 5 → 2) + sessions (1 → 0, 2 → 1, ≥ 3 → 2) + jours distincts (1 → 0, ≥ 2 → 1) + étalement (< 0,25 → 0, 0,25–0,5 → 1, ≥ 0,5 → 2), plafonné à 7. Fonction SQL `network_qos`, testée.
+
+## ADR-020 — Estimation : choix d'implémentation
+- DBSCAN (`ST_ClusterDBSCAN`, minpoints 1) par bssid en Web Mercator, rayon `cluster_eps_m(type) / cos(lat)` (Wi-Fi 300 m, BLE/BT 100 m, cellule 2 km, réglables dans `app_setting`).
+- Meilleure grappe : poids total max, puis `last_seen` max. Toutes les grappes dans `network_cluster`. « Déplacé » = au moins 2 grappes dont les périodes d'observation sont disjointes (`max(first_seen) > min(last_seen)`).
+- Totaux du réseau (observations, sessions, jours, première/dernière vue) sur toutes les grappes ; QoS et position sur la meilleure.
+- OUI : préfixe IEEE le plus long (MA-S 9, MA-M 7, MA-L 6 hexa). Adresse locale (bit 0x02) → `mac_kind = 'local'` (souvent randomisée). Rien pour les cellules.
+- Limites : pays Natural Earth 1:50m (domaine public), régions/départements/communes Etalab 100 m (Licence Ouverte). Le géocodage inverse est fait au recalcul (`admin_code`), et `refresh_network_lookups()` ré-applique OUI et limites après `data:oui` / `data:admin`.
+- Mesure (Mac de dev, 07/12/2026) : un fichier de 2 027 337 observations / 26 390 réseaux → analyse + COPY 58 s (~35 000 lignes/s), recalcul 43 s. Piste si besoin : parseur CSV maison plus rapide que csv-parse, recalcul par lots parallèles.
