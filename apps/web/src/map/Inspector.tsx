@@ -147,7 +147,7 @@ function NetworkCard({ bssid, onBack }: { bssid: string; onBack?: () => void }) 
           </span>
           {n.geoSigma !== null && (
             <span className="num block text-xs text-fg-dim">
-              affinée par le signal, ±{Math.max(1, Math.round(n.geoSigma))} m
+              estimée par le signal, ±{Math.max(1, Math.round(n.geoSigma))} m
             </span>
           )}
         </Row>

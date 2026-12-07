@@ -172,7 +172,7 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
 - Option `roads` (défaut vrai) dans l'état de carte (URL, « Set default ») : masque lignes, lueur, bordures et noms
   de rues du fond ; les voies ferrées restent. Bascule par visibilité des couches, sans recharger le style.
 
-## ADR-028 — Position : moyenne a posteriori, et recalcul de l'existant
+## ADR-028 — Position : moyenne a posteriori, et recalcul de l'existant (remplacé par ADR-029)
 Contexte : les réseaux apparaissaient tous sur la trace GPS. Trois causes cumulées :
 1. la migration 0008 n'a jamais recalculé les réseaux existants (contrairement aux migrations 0003 à 0006) :
    `refine_positions` n'avait tourné sur aucun réseau importé avant elle ;
@@ -197,3 +197,34 @@ rectilignes restent sur la route, les carrefours en sortent. Sans vérité terra
 limitée par le multipath et la puissance d'émission inconnue : c'est une estimation, pas un relevé.
 Après un changement d'algorithme : `pnpm mwd recalc`.
 
+## ADR-029 — Position : puissance calibrée et a priori bâtiments
+Contexte : malgré l'ADR-028, les points d'accès restaient sur la trace. 75 % des réseaux ont moins de 4
+observations et n'étaient pas estimés ; sur une rue droite, le signal ne dit pas de quel côté est l'AP
+(une trace et son reflet donnent les mêmes mesures). WiGLE utilise une moyenne GPS pondérée par RSSI² et
+reste aussi sur la trace. Cause côté capture : GhostESP (v2.2) n'écrit une ligne que si le RSSI change de
+plus de 3 dB depuis la dernière écrite, et balaie ~38 canaux × 125 ms (~5 s par balayage).
+
+Décision (migrations 0010 et 0011) :
+- **Puissance à 1 m (P0) en a priori gaussien** au lieu d'être éliminée : vraisemblance marginale
+  `−n·Var(r)/(2σ²) − (moy(r) − μ)²/(2(τ² + σ²/n))`. Calibré sur nos réseaux bien observés (≥ 10 obs) :
+  Wi-Fi μ = −42 dBm, τ = 11 dB, σ ≈ 6,5 dB (2,4 et 5 GHz comparables). Le Wi-Fi est estimé **dès
+  1 observation** (anneau de distance probable) ; BLE/BT gardent 4 observations minimum (P0 très variable).
+- **A priori bâtiments** : emprises de la couche `building` des tuiles OpenFreeMap z14 (même fournisseur
+  que le fond, aucun nouveau tiers). Tuiles couvrant les réseaux ± 160 m, lues une fois (`building_tile`),
+  multipolygones éclatés (une tuile fusionne des milliers de bâtiments). Poids
+  `0,05 + 0,95·exp(−(d/8 m)²/2)`. Lecture automatique après chaque import (`BUILDINGS_FETCH`, défaut
+  vrai, un échec réseau n'invalide pas l'import) ou `pnpm data:buildings` (`-- --all` : recalcule aussi
+  les tuiles déjà lues).
+- Grille uniforme de 10 m sur 125 m (aires égales). Sans bâtiment autour : moyenne a posteriori (une rue
+  droite ne s'invente pas de côté). Avec bâtiments : **mode a posteriori** affiné en moyenne locale sur une
+  grille de 2,5 m, donc l'AP est placé dans le bâtiment le plus probable. `geo_sigma` est mesuré autour de
+  l'estimation sur toute la grille : il inclut l'ambiguïté de côté. La fiche affiche « estimée par le
+  signal, ±X m ».
+- Performance : candidats en points indexés, distance par recherche latérale GiST, tables temporaires
+  analysées et en `fillfactor` 50 (la 0010 faisait 2,8 ms par candidat sur des multipolygones géants).
+- Mesures sur les données de dev (3 950 réseaux, 6 tuiles, 27 783 bâtiments) : tous les réseaux Wi-Fi sont
+  estimés (24 % avant) ; distance médiane à la trace 21 à 28 m (5 m avant), 95 % placés dans un
+  bâtiment ; `geo_sigma` médian ~55 m (ambiguïté de côté comprise). Recalcul complet : ~2 min
+  (~30 ms par réseau entouré de bâtiments). Précision absolue non mesurable sans vérité terrain.
+- Améliorer la capture reste le levier principal : canaux restreints (`hop 1,6,11,36,40,44,48,100`),
+  second ESP32 en GhostLink (2,4/5 GHz séparés), passages par plusieurs rues.

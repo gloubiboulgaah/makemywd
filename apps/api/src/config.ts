@@ -20,6 +20,8 @@ const envSchema = z.object({
   IMPORT_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
   GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(50),
   BASEMAP_URL: z.string().url().default('https://tiles.openfreemap.org/planet'),
+  // Après chaque import : lit les bâtiments des tuiles du fond autour des nouveaux réseaux (ADR-029).
+  BUILDINGS_FETCH: bool.default(true),
   GEOCODER_ENABLED: bool.default(false),
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   // Fuseau des statistiques (« aujourd'hui », jours des séries).

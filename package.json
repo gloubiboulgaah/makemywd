@@ -22,6 +22,7 @@
     "db:seed:synthetic": "pnpm --filter @makemywd/api db:seed:synthetic",
     "data:oui": "pnpm --filter @makemywd/api data:oui",
     "data:admin": "pnpm --filter @makemywd/api data:admin",
+    "data:buildings": "pnpm --filter @makemywd/api data:buildings",
     "auth:hash": "pnpm --filter @makemywd/api auth:hash",
     "postinstall": "simple-git-hooks"
   },

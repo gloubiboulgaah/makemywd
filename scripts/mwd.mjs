@@ -109,6 +109,7 @@ const COMMANDS = {
           SELECT 'observations', count(*) FROM observation UNION ALL
           SELECT 'réseaux', count(*) FROM network UNION ALL
           SELECT 'cellules de grille', count(*) FROM grid_cell UNION ALL
+          SELECT 'bâtiments', count(*) FROM building UNION ALL
           SELECT 'rejets', count(*) FROM import_reject;`),
   ],
   clean: [
@@ -168,6 +169,10 @@ BEGIN
     RAISE NOTICE '% réseaux recalculés', total;
   END LOOP;
 END $$;`),
+  ],
+  buildings: [
+    'Lit les bâtiments (tuiles OpenFreeMap) autour des réseaux puis recalcule leur position',
+    () => run('pnpm', ['data:buildings']),
   ],
   seed: [
     'Génère et importe 3 fichiers de démo synthétiques (--files, --networks, --steps)',

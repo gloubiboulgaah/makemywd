@@ -26,6 +26,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] QoS 0–7, recalcul incrémental
 - [x] OUI (`data:oui`), limites administratives (`data:admin`)
 - [x] Position affinée par le signal (moyenne a posteriori, `geo_sigma`), recalcul de l'existant (ADR-028)
+- [x] Position : puissance à 1 m calibrée (Wi-Fi dès 1 observation), a priori bâtiments OpenFreeMap, `pnpm data:buildings` et lecture automatique après import (ADR-029)
 - [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte

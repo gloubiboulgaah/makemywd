@@ -1,5 +1,6 @@
 import type pg from 'pg'
 import { PgBoss } from 'pg-boss'
+import { httpFetcher, resolveTileTemplate, syncBuildings } from '../buildings/sync.ts'
 import type { Config } from '../config.ts'
 import { deleteFile, importFile, recalcFile } from '../import/importer.ts'
 
@@ -21,7 +22,12 @@ export async function startJobs(
   pool: pg.Pool,
   config: Pick<
     Config,
-    'DATABASE_URL' | 'IMPORT_CONCURRENCY' | 'GPS_MAX_ACCURACY_M' | 'GZIP_MAX_MB'
+    | 'DATABASE_URL'
+    | 'IMPORT_CONCURRENCY'
+    | 'GPS_MAX_ACCURACY_M'
+    | 'GZIP_MAX_MB'
+    | 'BASEMAP_URL'
+    | 'BUILDINGS_FETCH'
   >,
   opts: { work?: boolean } = {},
 ): Promise<Jobs> {
@@ -33,12 +39,28 @@ export async function startJobs(
     expireInSeconds: 6 * 3600,
   })
 
+  /** Bâtiments des nouvelles zones : un échec réseau n'invalide pas l'import (repris au suivant). */
+  const fetchBuildings = async () => {
+    try {
+      const template = await resolveTileTemplate(config.BASEMAP_URL)
+      const r = await syncBuildings(pool, httpFetcher(template))
+      if (r.tiles || r.failed) {
+        console.log(
+          `[bâtiments] ${r.tiles} tuiles, ${r.buildings} bâtiments, ${r.recalculated} réseaux recalculés, ${r.failed} échecs`,
+        )
+      }
+    } catch (e) {
+      console.warn('[bâtiments]', e instanceof Error ? e.message : e)
+    }
+  }
+
   const handle = async (job: ImportJob) => {
     if (job.kind === 'import') {
       await importFile(pool, job.fileId, {
         maxAccuracyM: config.GPS_MAX_ACCURACY_M,
         maxDecompressedBytes: config.GZIP_MAX_MB * 1024 * 1024,
       })
+      if (config.BUILDINGS_FETCH) await fetchBuildings()
     } else if (job.kind === 'delete') {
       await deleteFile(pool, job.fileId)
     } else {

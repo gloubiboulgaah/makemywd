@@ -8,7 +8,7 @@ const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL })
 afterAll(() => pool.end())
 beforeEach(async () => {
   await resetData(pool)
-  await pool.query('TRUNCATE network_cluster')
+  await pool.query('TRUNCATE network_cluster, building, building_tile')
 })
 
 const LAT0 = 45.75
@@ -150,12 +150,23 @@ describe('affinage de position par la force du signal', () => {
     expect(err(est, centroid)).toBeLessThan(0.5)
   })
 
-  it('moins de 4 observations : barycentre inchangé, pas de dispersion', async () => {
-    const { est, centroid, geo_sigma } = await seed('aa:00:00:00:00:04', AP, [
-      L[0] as P,
-      L[10] as P,
-      L[20] as P,
+  it('Wi-Fi vu une seule fois, sans bâtiment : reste au point GPS, dispersion = distance probable', async () => {
+    const { est, obs, geo_sigma } = await seed('aa:00:00:00:00:04', { x: 30, y: 0 }, [
+      { x: 0, y: 0 },
     ])
+    expect(err(est, obs[0] as P)).toBeLessThan(0.5)
+    // −35 − 30·log10(30) ≈ −79 dBm : avec P0 ≈ −42, distance probable ~ 20–30 m.
+    expect(geo_sigma).toBeGreaterThan(10)
+    expect(geo_sigma).toBeLessThan(60)
+  })
+
+  it('BLE avec moins de 4 observations : barycentre inchangé, pas de dispersion', async () => {
+    const { est, centroid, geo_sigma } = await seed(
+      'aa:00:00:00:00:09',
+      AP,
+      [L[8] as P, L[10] as P, L[12] as P],
+      { type: 'ble' },
+    )
     expect(err(est, centroid)).toBeLessThan(0.5)
     expect(geo_sigma).toBeNull()
   })
@@ -212,5 +223,61 @@ describe('affinage de position par la force du signal', () => {
     expect(after.rows[0].lat).toBeCloseTo(before.rows[0].lat, 9)
     expect(after.rows[0].lon).toBeCloseTo(before.rows[0].lon, 9)
     expect(after.rows[0].geo_sigma).toBeCloseTo(before.rows[0].geo_sigma, 5)
+  })
+})
+
+/** Bâtiment carré de `size` mètres centré en `c` (coordonnées locales). */
+async function building(c: P, size = 14) {
+  const a = ll(c.x - size / 2, c.y - size / 2)
+  const b = ll(c.x + size / 2, c.y + size / 2)
+  await pool.query(
+    `INSERT INTO building (z, x, y, geom)
+     VALUES (14, 0, 0, ST_Transform(ST_MakeEnvelope($1, $2, $3, $4, 4326), 3857))`,
+    [a.lon, a.lat, b.lon, b.lat],
+  )
+}
+
+describe('a priori bâtiments', () => {
+  // Rue nord-sud en x = 0, maisons tous les 30 m d'un seul côté.
+  const street = line({ x: 0, y: -100 }, { x: 0, y: 100 }, 21)
+  const row = async (side: 1 | -1) => {
+    for (let y = -120; y <= 120; y += 30) await building({ x: side * 25, y })
+  }
+
+  it('rue droite bâtie d’un seul côté : le point d’accès passe du bon côté', async () => {
+    await row(1)
+    const ap = { x: 25, y: 0 }
+    const { est, centroid, obs } = await seed('bb:00:00:00:00:01', ap, street, {
+      jitter: 3,
+      noise: 6,
+      seed: 5,
+    })
+    expect(lateral(est, obs) * Math.sign(lateral(ap, obs))).toBeGreaterThan(10)
+    expect(err(est, ap)).toBeLessThan(15)
+    expect(err(est, ap)).toBeLessThan(err(centroid, ap))
+  })
+
+  it('même rue, côté ouest bâti : symétrique', async () => {
+    await row(-1)
+    const ap = { x: -25, y: 0 }
+    const { est } = await seed('bb:00:00:00:00:02', ap, street, { jitter: 3, noise: 6, seed: 5 })
+    expect(est.x).toBeLessThan(-10)
+    expect(err(est, ap)).toBeLessThan(15)
+  })
+
+  it('une seule observation : placé dans le bâtiment le plus plausible', async () => {
+    // Un seul bâtiment à ~25 m du point de mesure : c'est là que le signal le place.
+    await building({ x: 20, y: 15 }, 12)
+    const ap = { x: 20, y: 15 }
+    const { est, obs } = await seed('bb:00:00:00:00:03', ap, [{ x: 0, y: 0 }])
+    expect(err(est, ap)).toBeLessThan(10)
+    expect(err(est, obs[0] as P)).toBeGreaterThan(15)
+  })
+
+  it('bâtiments hors de portée : comportement sans bâtiment', async () => {
+    await building({ x: 400, y: 0 })
+    const path = line({ x: 0, y: -100 }, { x: 0, y: 100 }, 21)
+    const { est, centroid } = await seed('bb:00:00:00:00:04', { x: 50, y: 0 }, path)
+    expect(err(est, centroid)).toBeLessThan(0.5)
   })
 })

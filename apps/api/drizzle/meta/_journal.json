@@ -71,6 +71,20 @@
       "when": 1796678640344,
       "tag": "0009_position_bayes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796681416577,
+      "tag": "0010_buildings_signal",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796682781713,
+      "tag": "0011_refine_spatial_join",
+      "breakpoints": true
     }
   ]
 }

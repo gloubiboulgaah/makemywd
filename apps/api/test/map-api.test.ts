@@ -105,7 +105,7 @@ describe('API carte', () => {
       ssid: 'Livebox-1',
       obsCount: 2,
       sessionCount: 1,
-      geoSigma: null, // 2 observations : barycentre, pas d'affinage
+      geoSigma: expect.any(Number), // Wi-Fi : estimée par le signal dès la 1re observation
     })
     expect(n.clusters).toHaveLength(1)
     expect(n.files).toEqual([{ id: 7, filename: 'trajet.csv' }])
