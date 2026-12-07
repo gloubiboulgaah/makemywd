@@ -1,0 +1,43 @@
+# Plan de réalisation
+
+Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[UPDATE]` + description légère, push, puis merge dans `main`.
+À chaque fin de phase : lint, typecheck, tests et build verts, ce fichier à jour, récap court.
+
+## Phase 0 — Fondations
+- [ ] `.gitignore`, docs (SPEC, PLAN, DECISIONS, reference)
+- [ ] Monorepo pnpm (`apps/web`, `apps/api`, `packages/shared`), TS strict, Biome
+- [ ] Docker Compose (db PostGIS, martin)
+- [ ] Hook pre-commit anti-données
+- [ ] Auth (argon2id, session en base) + page vide authentifiée
+- [ ] CI GitHub Actions (lint, typecheck, test)
+- [ ] *Fini quand* `pnpm i && docker compose up -d && pnpm dev` affiche une page authentifiée et lint, typecheck, tests et build passent
+
+## Phase 1 — Données et import
+- [ ] Schéma + migrations
+- [ ] Parseur en flux (pré-en-tête, colonnes par nom, BOM, CRLF, guillemets, tronqués, rejets par motif, `.gz` borné)
+- [ ] Staging + `COPY` + dédoublonnage
+- [ ] File pg-boss persistante, progression SSE (LISTEN/NOTIFY)
+- [ ] `/upload` : multi-fichiers, barres, journal, suppression, recalculer, rapport de rejets
+- [ ] `db:seed:synthetic`
+- [ ] *Fini quand* 3 fichiers en parallèle montrent leur progression et que la suppression remet les compteurs à l'identique
+
+## Phase 2 — Estimation
+- [ ] DBSCAN par réseau, barycentre pondéré, meilleure grappe, drapeau « déplacé »
+- [ ] QoS 0–7, recalcul incrémental
+- [ ] OUI (`data:oui`), limites administratives (`data:admin`)
+- [ ] *Fini quand* tous les tests SPEC §3 passent
+
+## Phase 3 — Carte
+- [ ] Martin + `networks_tile` + `grid_cell`, mesure EXPLAIN ANALYZE sur 1 M
+- [ ] Styles Nightvision / Standard (OpenFreeMap)
+- [ ] Carrés agrégés et individuels, 4 colorations, panneau, fiche réseau, URL
+- [ ] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
+
+## Phase 4 — Statistiques
+- [ ] Onglets SPEC §4.2, chaque chiffre testé en SQL
+
+## Phase 5 — Accueil
+- [ ] Mise en page SPEC §4.4, desktop et 1280 px
+
+## Phase 6 — Durcissement et déploiement
+- [ ] En-têtes, limites, sauvegarde/restauration, Dockerfiles prod, `docs/DEPLOY.md` (Coolify)

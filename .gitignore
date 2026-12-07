@@ -1,0 +1,39 @@
+# Dépendances et builds
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Données personnelles — ne JAMAIS committer
+data/
+uploads/
+exports/
+backups/
+*.csv
+*.csv.gz
+*.gz
+*.pmtiles
+*.mbtiles
+*.sqlite
+*.dump
+pgdata/
+docker-volumes/
+!tests/fixtures/**/*.csv
+
+# Tests
+test-results/
+playwright-report/
+blob-report/
+
+# Système / éditeurs
+.DS_Store
+.idea/
+*.log
+
