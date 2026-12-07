@@ -27,6 +27,8 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] OUI (`data:oui`), limites administratives (`data:admin`)
 - [x] Position affinée par le signal (moyenne a posteriori, `geo_sigma`), recalcul de l'existant (ADR-028)
 - [x] Position : puissance à 1 m calibrée (Wi-Fi dès 1 observation), a priori bâtiments OpenFreeMap, `pnpm data:buildings` et lecture automatique après import (ADR-029)
+- [x] Position : radios d'un même appareil estimées ensemble, précision GPS intégrée (ADR-030)
+- [x] Position fixe d'un fichier enregistré immobile (journal d'import, ADR-031)
 - [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte

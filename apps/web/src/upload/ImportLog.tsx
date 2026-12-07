@@ -1,7 +1,13 @@
-import { type ImportFile, REJECT_REASONS, type RejectReason } from '@makemywd/shared'
+import {
+  type FixedPosition,
+  type ImportFile,
+  parseLatLon,
+  REJECT_REASONS,
+  type RejectReason,
+} from '@makemywd/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertDialog } from 'radix-ui'
-import { useState } from 'react'
+import { AlertDialog, Dialog } from 'radix-ui'
+import { useId, useState } from 'react'
 import { api } from '../api.ts'
 import { fmtBytes, fmtDate, fmtInt, fmtMs } from '../format.ts'
 import { importsQuery } from './imports.ts'
@@ -33,9 +39,119 @@ function Rejects({ f }: { f: ImportFile }) {
   )
 }
 
+const fmtPos = (lat: number, lon: number) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`
+
+/**
+ * Position fixe (ADR-031) : pour un fichier enregistré sans bouger (chez soi), les mesures sont
+ * replacées à cet endroit au lieu du point GPS, qui dérive souvent de 50 à 150 m en intérieur.
+ */
+function FixedPositionDialog({ file, onClose }: { file: ImportFile | null; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const inputId = useId()
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: (pos: FixedPosition) =>
+      api(`/api/imports/${file?.id}/fixed-position`, {
+        method: 'PUT',
+        body: JSON.stringify(pos),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: importsQuery.queryKey })
+      onClose()
+    },
+    onError: (e) => setError(e.message),
+  })
+  const submit = () => {
+    const pos = parseLatLon(text)
+    if (!pos) {
+      setError('Format attendu : latitude, longitude (ex. 45.75000, 4.85000).')
+      return
+    }
+    save.mutate(pos)
+  }
+  return (
+    <Dialog.Root
+      open={file !== null}
+      onOpenChange={(open) => {
+        if (open) return
+        onClose()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-bg/80" />
+        <Dialog.Content
+          className="fixed top-1/2 left-1/2 w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 border border-line-strong bg-panel p-4"
+          onOpenAutoFocus={() => {
+            setText(
+              file?.fixedLat != null && file.fixedLon != null
+                ? fmtPos(file.fixedLat, file.fixedLon)
+                : '',
+            )
+            setError(null)
+          }}
+        >
+          <Dialog.Title className="font-medium">Position fixe de {file?.filename}</Dialog.Title>
+          <Dialog.Description className="mt-2 text-sm text-fg-dim">
+            Pour un fichier enregistré sans bouger, chez vous par exemple : en intérieur le GPS
+            dérive souvent de 50 à 150 m. Toutes ses mesures sont replacées à cette position et les
+            réseaux concernés recalculés. Sur la carte, survolez l’endroit et recopiez la valeur «
+            curseur » de la légende.
+          </Dialog.Description>
+          <form
+            className="mt-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              submit()
+            }}
+          >
+            <label htmlFor={inputId} className="text-xs text-fg-dim">
+              Latitude, longitude
+            </label>
+            <input
+              id={inputId}
+              className="field num mt-1 w-full"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value)
+                setError(null)
+              }}
+              placeholder="45.75000, 4.85000"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {error && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              {file?.fixedLat != null && (
+                <button
+                  type="button"
+                  className="btn mr-auto"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(null)}
+                >
+                  Retirer la position fixe
+                </button>
+              )}
+              <Dialog.Close className="btn">Annuler</Dialog.Close>
+              <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+                Enregistrer et recalculer
+              </button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
 export function ImportLog({ files }: { files: ImportFile[] }) {
   const queryClient = useQueryClient()
   const [confirm, setConfirm] = useState<ImportFile | null>(null)
+  const [fixing, setFixing] = useState<ImportFile | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const action = useMutation({
@@ -85,7 +201,17 @@ export function ImportLog({ files }: { files: ImportFile[] }) {
                     <div className="truncate font-mono" title={f.filename}>
                       {f.filename}
                     </div>
-                    <div className="num text-xs text-fg-faint">{fmtBytes(f.bytes)}</div>
+                    <div className="num text-xs text-fg-faint">
+                      {fmtBytes(f.bytes)}
+                      {f.fixedLat != null && f.fixedLon != null && (
+                        <span
+                          className="ml-2 text-fg-dim"
+                          title="Mesures replacées à cette position"
+                        >
+                          position fixe {fmtPos(f.fixedLat, f.fixedLon)}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-3 py-1.5 text-fg-dim">{deviceLabel(f)}</td>
                   <td className="num px-3 py-1.5 whitespace-nowrap text-fg-dim">
@@ -138,6 +264,14 @@ export function ImportLog({ files }: { files: ImportFile[] }) {
                       </button>
                       <button
                         type="button"
+                        className="btn h-7 px-2 text-xs"
+                        disabled={f.status !== 'done'}
+                        onClick={() => setFixing(f)}
+                      >
+                        Position fixe
+                      </button>
+                      <button
+                        type="button"
                         className="btn h-7 px-2 text-xs hover:border-danger hover:text-danger"
                         disabled={busy}
                         onClick={() => setConfirm(f)}
@@ -152,6 +286,8 @@ export function ImportLog({ files }: { files: ImportFile[] }) {
           </tbody>
         </table>
       </div>
+
+      <FixedPositionDialog file={fixing} onClose={() => setFixing(null)} />
 
       <AlertDialog.Root open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialog.Portal>

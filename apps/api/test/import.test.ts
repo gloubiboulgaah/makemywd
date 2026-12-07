@@ -154,17 +154,48 @@ describe('import', () => {
       headers: { Cookie: cookie },
     })
     expect(res.status).toBe(202)
-    // Attendre la fin du recalcul : ne rien laisser tourner après le test.
-    const until = Date.now() + 30_000
-    for (;;) {
-      const { rows: q } = await t.pool.query(
-        `SELECT count(*)::int AS n FROM pgboss.job WHERE name = 'import' AND state IN ('created', 'active', 'retry')`,
-      )
-      if (q[0]?.n === 0 || Date.now() > until) break
-      await new Promise((r) => setTimeout(r, 200))
-    }
+    await jobsIdle()
+  })
+
+  it('position fixe d’un fichier : enregistrée, validée, retirée', async () => {
+    const { rows } = await t.pool.query<{ id: number }>(
+      'SELECT id FROM source_file ORDER BY id LIMIT 1',
+    )
+    const id = rows[0]?.id
+    const put = (body: unknown) =>
+      t.app.request(`/api/imports/${id}/fixed-position`, {
+        method: 'PUT',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await put({ lat: 91, lon: 0 })).status).toBe(400)
+    expect((await put({ lat: 'x' })).status).toBe(400)
+    expect((await put({ lat: 45.75, lon: 4.85 })).status).toBe(202)
+    await jobsIdle()
+    const list = (await (
+      await t.app.request('/api/imports', { headers: { Cookie: cookie } })
+    ).json()) as { id: number; fixedLat: number | null; fixedLon: number | null }[]
+    expect(list.find((f) => f.id === id)).toMatchObject({ fixedLat: 45.75, fixedLon: 4.85 })
+    expect((await put(null)).status).toBe(202)
+    await jobsIdle()
+    const { rows: after } = await t.pool.query('SELECT fixed_lat FROM source_file WHERE id = $1', [
+      id,
+    ])
+    expect(after[0]?.fixed_lat).toBeNull()
   })
 })
+
+/** Attend la fin des jobs : ne rien laisser tourner après un test. */
+async function jobsIdle() {
+  const until = Date.now() + 30_000
+  for (;;) {
+    const { rows: q } = await t.pool.query(
+      `SELECT count(*)::int AS n FROM pgboss.job WHERE name = 'import' AND state IN ('created', 'active', 'retry')`,
+    )
+    if (q[0]?.n === 0 || Date.now() > until) break
+    await new Promise((r) => setTimeout(r, 200))
+  }
+}
 
 async function waitDeleted(id: number) {
   const until = Date.now() + 30_000

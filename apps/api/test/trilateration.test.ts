@@ -36,9 +36,15 @@ function randn(next: () => number) {
   return Math.sqrt(-2 * Math.log(Math.max(1e-9, next()))) * Math.cos(2 * Math.PI * next())
 }
 
-/** Signal d'un point d'accès en `ap`, mesuré en `p` : −35 dBm à 1 m, exposant 3. */
-const rssiAt = (ap: P, p: P) =>
-  -35 - 30 * Math.log10(Math.max(1, Math.hypot(ap.x - p.x, ap.y - p.y)))
+/** Signal d'un point d'accès en `ap`, mesuré en `p` : `p0` dBm à 1 m (−35 par défaut), exposant 3. */
+const rssiAt = (ap: P, p: P, p0 = -35) =>
+  p0 - 30 * Math.log10(Math.max(1, Math.hypot(ap.x - p.x, ap.y - p.y)))
+
+/**
+ * Point de mesure : position GPS enregistrée, précision GPS déclarée (`acc`), et position réelle
+ * de la mesure si le GPS a dérivé (`at`).
+ */
+type Pt = P & { acc?: number; at?: P; file?: number }
 
 const line = (from: P, to: P, n: number): P[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -53,21 +59,23 @@ type SeedOpts = {
   /** Écart-type du bruit de signal, en dB. */
   noise?: number
   seed?: number
+  /** Puissance à 1 m (dBm). */
+  p0?: number
 }
 
-async function seed(bssid: string, ap: P, path: P[], opts: SeedOpts = {}) {
-  const { type = 'wifi', jitter = 0, noise = 0, seed = 1 } = opts
+async function seed(bssid: string, ap: P, path: Pt[], opts: SeedOpts = {}) {
+  const { type = 'wifi', jitter = 0, noise = 0, seed = 1, p0 = -35 } = opts
   const next = rng(seed)
   const obs = path.map((p) => {
     const x = p.x + (jitter ? jitter * randn(next) : 0)
     const y = p.y + (jitter ? jitter * randn(next) : 0)
-    const rssi = Math.round(rssiAt(ap, p) + (noise ? noise * randn(next) : 0))
+    const rssi = Math.round(rssiAt(ap, p.at ?? p, p0) + (noise ? noise * randn(next) : 0))
     return { ...p, x, y, rssi }
   })
   for (const [i, o] of obs.entries()) {
     await pool.query(
-      `INSERT INTO observation (bssid, net_type, rssi, seen_at, lat, lon, file_ids)
-       VALUES ($1, $2, $3, $4, $5, $6, '{1}')`,
+      `INSERT INTO observation (bssid, net_type, rssi, seen_at, lat, lon, accuracy, file_ids)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY[$8::integer])`,
       [
         bssid,
         type,
@@ -75,6 +83,8 @@ async function seed(bssid: string, ap: P, path: P[], opts: SeedOpts = {}) {
         new Date(Date.UTC(2026, 0, 1, 10, i)),
         ll(o.x, o.y).lat,
         ll(o.x, o.y).lon,
+        o.acc ?? null,
+        o.file ?? 1,
       ],
     )
   }
@@ -279,5 +289,79 @@ describe('a priori bâtiments', () => {
     const path = line({ x: 0, y: -100 }, { x: 0, y: 100 }, 21)
     const { est, centroid } = await seed('bb:00:00:00:00:04', { x: 50, y: 0 }, path)
     expect(err(est, centroid)).toBeLessThan(0.5)
+  })
+})
+
+describe('radios d’un même appareil et précision GPS', () => {
+  it('2,4 et 5 GHz d’une même box : position commune, ambiguïtés croisées', async () => {
+    // Chaque radio n'est vue que depuis une rue droite (côté indéterminé seule) ; les deux rues
+    // se croisent : ensemble, elles désignent un seul point.
+    const ap = { x: 40, y: 30 }
+    await seed('dd:00:00:00:35:48', ap, line({ x: 0, y: -100 }, { x: 0, y: 100 }, 21))
+    const b = await seed('dd:00:00:00:35:4c', ap, line({ x: -100, y: 0 }, { x: 100, y: 0 }, 21), {
+      p0: -45,
+    })
+    const { rows } = await pool.query(
+      `SELECT bssid, lat, lon FROM network WHERE bssid LIKE 'dd:00:00:00:35:4%' ORDER BY bssid`,
+    )
+    expect(rows).toHaveLength(2)
+    expect(err(toM(rows[0]), toM(rows[1]))).toBeLessThan(0.01)
+    expect(err(b.est, ap)).toBeLessThan(15)
+  })
+
+  it('préfixes différents : appareils distincts, pas de position commune', async () => {
+    const path = line({ x: 0, y: -100 }, { x: 0, y: 100 }, 21)
+    const a = await seed('dd:00:00:00:35:48', { x: 30, y: 40 }, path)
+    const b = await seed('dd:00:00:00:35:58', { x: -30, y: -40 }, path)
+    expect(err(a.est, b.est)).toBeGreaterThan(20)
+  })
+
+  it('radios sœurs trop éloignées (> colocate_m) : non fusionnées', async () => {
+    const a = await seed(
+      'dd:00:00:00:36:41',
+      { x: 30, y: 0 },
+      line({ x: 0, y: -50 }, { x: 0, y: 50 }, 11),
+    )
+    const b = await seed(
+      'dd:00:00:00:36:42',
+      { x: 430, y: 0 },
+      line({ x: 400, y: -50 }, { x: 400, y: 50 }, 11),
+    )
+    expect(err(a.est, b.est)).toBeGreaterThan(300)
+  })
+
+  it('fichier enregistré immobile : ses mesures sont replacées à sa position fixe', async () => {
+    const ap = { x: -50, y: 45 }
+    const home = { x: -48, y: 42 }
+    // Trajet à pied (GPS correct), puis session à domicile : mesures prises à 3 m de l'AP mais
+    // enregistrées par un GPS qui a dérivé de 100 m (précision annoncée 15 m).
+    const walk: Pt[] = [
+      ...line({ x: -100, y: -100 }, { x: -100, y: 0 }, 11),
+      ...line({ x: -90, y: 0 }, { x: 0, y: 0 }, 10),
+    ].map((p) => ({ ...p, acc: 5 }))
+    const session: Pt[] = Array.from({ length: 8 }, (_, i) => ({
+      x: -10 + i,
+      y: -50,
+      acc: 15,
+      at: home,
+      file: 2,
+    }))
+    await pool.query(
+      `INSERT INTO source_file (id, filename, sha256, bytes, status, stored_path)
+       VALUES (2, 'maison.csv', 'trilat-2', 1, 'done', '/nonexistent')`,
+    )
+    try {
+      const drifted = await seed('ee:00:00:00:00:01', ap, [...walk, ...session])
+      expect(err(drifted.est, ap)).toBeGreaterThan(40)
+      const { lat, lon } = ll(home.x, home.y)
+      await pool.query('UPDATE source_file SET fixed_lat = $1, fixed_lon = $2 WHERE id = 2', [
+        lat,
+        lon,
+      ])
+      const fixed = await seed('ee:00:00:00:01:01', ap, [...walk, ...session])
+      expect(err(fixed.est, ap)).toBeLessThan(12)
+    } finally {
+      await pool.query('DELETE FROM source_file WHERE id = 2')
+    }
   })
 })

@@ -1,4 +1,4 @@
-import type { ImportEvent, ImportFile } from '@makemywd/shared'
+import { fixedPositionSchema, type ImportEvent, type ImportFile } from '@makemywd/shared'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { AppEnv } from '../app.ts'
@@ -9,7 +9,8 @@ const SELECT_FILE = `
          rows_rejected AS "rowsRejected", rows_duplicate AS "rowsDuplicate",
          rejects_by_reason AS "rejectsByReason", new_networks AS "newNetworks",
          updated_networks AS "updatedNetworks", parse_ms AS "parseMs", recalc_ms AS "recalcMs",
-         rows_per_sec AS "rowsPerSec", uploaded_at AS "uploadedAt", finished_at AS "finishedAt"
+         rows_per_sec AS "rowsPerSec", uploaded_at AS "uploadedAt", finished_at AS "finishedAt",
+         fixed_lat AS "fixedLat", fixed_lon AS "fixedLon"
   FROM source_file`
 
 const idParam = (raw: string) => {
@@ -102,6 +103,20 @@ export const importRoutes = new Hono<AppEnv>()
     const { rowCount } = await c.var.pool.query(
       `SELECT 1 FROM source_file WHERE id = $1 AND status = 'done'`,
       [id],
+    )
+    if (!rowCount) return c.json({ error: 'Fichier introuvable ou pas encore importé' }, 409)
+    await c.var.jobs.enqueue({ kind: 'recalc', fileId: id })
+    return c.json({ id }, 202)
+  })
+  // Position fixe (ADR-031) : les mesures du fichier sont replacées à cet endroit, puis recalcul.
+  .put('/:id/fixed-position', async (c) => {
+    const id = idParam(c.req.param('id'))
+    if (!id) return c.json({ error: 'Identifiant invalide' }, 400)
+    const body = fixedPositionSchema.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Position invalide' }, 400)
+    const { rowCount } = await c.var.pool.query(
+      `UPDATE source_file SET fixed_lat = $2, fixed_lon = $3 WHERE id = $1 AND status = 'done'`,
+      [id, body.data?.lat ?? null, body.data?.lon ?? null],
     )
     if (!rowCount) return c.json({ error: 'Fichier introuvable ou pas encore importé' }, 409)
     await c.var.jobs.enqueue({ kind: 'recalc', fileId: id })

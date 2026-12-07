@@ -228,3 +228,39 @@ Décision (migrations 0010 et 0011) :
   (~30 ms par réseau entouré de bâtiments). Précision absolue non mesurable sans vérité terrain.
 - Améliorer la capture reste le levier principal : canaux restreints (`hop 1,6,11,36,40,44,48,100`),
   second ESP32 en GhostLink (2,4/5 GHz séparés), passages par plusieurs rues.
+
+## ADR-030 — Position : radios d'un même appareil et précision GPS
+Contexte : une box émet sur 2,4 et 5 GHz avec des BSSID voisins (seul le dernier chiffre change). Estimées
+séparément, les deux radios d'un même appareil se retrouvaient à 23 à 70 m l'une de l'autre, avec un
+`geo_sigma` de 11 à 17 m qui affichait une fausse confiance.
+
+Décision (migration 0012) :
+- **Radios sœurs** : réseaux Wi-Fi de même préfixe sur 16 caractères (`aa:bb:cc:dd:ee:f`), à moins de
+  `colocate_m` (150 m) de la radio la plus observée du groupe. Position commune estimée conjointement
+  (chaque radio garde sa propre puissance à 1 m : 2,4 et 5 GHz n'émettent pas pareil) ; recalculer une
+  radio recalcule ses sœurs (`colocated_bssids`). Les ambiguïtés se croisent : une radio vue d'une rue et
+  sa sœur vue d'une autre désignent ensemble un seul point.
+- **Précision GPS intégrée** : la position réelle d'une mesure suit N(point GPS, a²), a = précision
+  déclarée × 1,5 (`gps_acc_factor`, `gps_acc_default` 5 m si absente). Distance effective `√(d² + a²)` et
+  variance `σ² + (10n/ln10)²·a²/(d² + 2,44a²)`. Un signal fort mesuré avec un GPS imprécis pèse moins.
+- Limite constatée : cette pondération ne corrige pas un GPS **biaisé** (voir ADR-031). Tests : deux rues
+  croisées → position commune à moins de 15 m ; préfixes différents ou sœurs à plus de 150 m → séparés.
+
+## ADR-031 — Position fixe d'un fichier enregistré immobile
+Contexte : la Freebox de l'utilisateur restait à 60–100 m de chez lui. Toutes ses mesures viennent de deux
+sessions enregistrées à domicile, immobile en intérieur : le GPS annonçait 12 à 23 m de précision mais
+s'est trouvé à 70–150 m du logement toute la session, et la box, captée à −31 dBm, n'a jamais été mesurée
+à moins de 70 m d'après lui. Aucun modèle de signal ne corrige un GPS biaisé. Une détection automatique de
+l'immobilité (réseau fort dont les positions s'étalent alors que les réseaux visibles ne changent pas) a
+été essayée puis abandonnée : GhostESP ne journalise un réseau que si son signal varie de plus de 3 dB,
+il ne reste que 3 mesures fortes en 7 minutes sur une des deux sessions.
+
+Décision (migration 0013) : l'utilisateur indique la **position fixe** d'un fichier enregistré immobile
+(journal d'import → « Position fixe », saisie « lat, lon » recopiée de la légende de la carte).
+`source_file.fixed_lat/fixed_lon` ; à l'estimation, les mesures de ce fichier sont replacées à cette
+position avec une précision `fixed_acc_m` (10 m), le point GPS d'origine est conservé (réversible).
+Enregistrer ou retirer la position recalcule les réseaux du fichier (`PUT /api/imports/:id/fixed-position`,
+corps `{lat, lon}` ou `null`). Simulation sur les données de dev (annulée) : les 4 BSSID de la box passent
+de 59–69 m à moins de 5 m du logement, les 99 réseaux captés depuis le logement se déplacent de 77 m en
+médiane (le biais du GPS).
+
