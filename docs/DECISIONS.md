@@ -77,3 +77,35 @@ QoS = observations (1 → 0, 2–4 → 1, ≥ 5 → 2) + sessions (1 → 0, 2 �
 - OUI : préfixe IEEE le plus long (MA-S 9, MA-M 7, MA-L 6 hexa). Adresse locale (bit 0x02) → `mac_kind = 'local'` (souvent randomisée). Rien pour les cellules.
 - Limites : pays Natural Earth 1:50m (domaine public), régions/départements/communes Etalab 100 m (Licence Ouverte). Le géocodage inverse est fait au recalcul (`admin_code`), et `refresh_network_lookups()` ré-applique OUI et limites après `data:oui` / `data:admin`.
 - Mesure (Mac de dev, 07/12/2026) : un fichier de 2 027 337 observations / 26 390 réseaux → analyse + COPY 58 s (~35 000 lignes/s), recalcul 43 s. Piste si besoin : parseur CSV maison plus rapide que csv-parse, recalcul par lots parallèles.
+
+## ADR-021 — Tuiles réseaux : pyramide pré-agrégée et filtres
+- **Grille** : 128 cellules par côté de tuile (4 px sur une tuile de 512 px). Une cellule au zoom z est alignée sur la grille de tuile, donc nette à tout zoom entier.
+- **Pyramide** `grid_cell` aux zooms 7, 10 et 13 (cellules ≈ 2,4 km, 306 m, 38 m), clé `(z, cx, cy, grp)` avec grp = wifi / ble / cell : n, somme des QoS, canal dominant, sécurité min, somme et nombre. Une tuile au zoom z ≤ 13 sans filtre (ou filtrée par type seulement) lit le niveau L ≥ z le plus proche et regroupe 2^(L − z) × 2^(L − z) cellules. Une première version à un seul niveau, découpée par type/canal/sécurité, gardait ~1 ligne par réseau et ne servait à rien aux zooms faibles (1,6 s au zoom 5 sur 1 M).
+- **Canal dominant** d'une cellule fusionnée : celui de la sous-cellule la plus peuplée (approximation assumée, testée) ; les canaux 6 GHz sont codés `1000 + canal` (`channel_code`) pour ne pas se confondre avec le 2,4/5 GHz.
+- **Avec filtres** (dates, SSID, BSSID, FreeNet, commercial) ou au-delà du zoom 13 : agrégation à la volée sur `network` (index GiST, trigramme SSID, préfixe BSSID). Zoom ≥ `individual_zoom` (16, dans `app_setting`) : un carré de 8 px par réseau avec SSID.
+- **Maintenance** : `recalc_networks` enveloppe l'estimation (`estimate_networks`) et recalcule les cellules des 3 niveaux touchées (anciennes et nouvelles positions) ; test d'égalité avec `rebuild_grid()`.
+- **Filtres** : un seul schéma Zod (`mapFilterSchema`, packages/shared) valide la query string avant Martin (le proxy ne laisse passer que `/tiles/networks/z/x/y`) ; en SQL, `parse_map_filter` + `map_filter_match` servent aux tuiles et à la liste d'une cellule (`GET /api/networks?cell=z/cx/cy`). « Possible FreeNet » = ouvert et SSID hors motifs commerciaux (`commercial_ssid_patterns`, expressions régulières dans `app_setting`).
+- **Cache** : `bump_data_version()` à chaque recalcul ; le client ajoute `v=<version>` aux URL de tuiles, servies avec `Cache-Control: private, max-age=604800, immutable`. Après un import, la version change, donc les caches de Martin et du navigateur ne servent jamais de tuile périmée.
+- **Densité** : `d = log2(n) − (13 − z)`, densité ramenée à la cellule de 38 m pour que les couleurs restent comparables d'un zoom à l'autre.
+- **Mesure** (`pnpm --filter @makemywd/api bench:tiles`, base `makemywd_bench`, 1 000 000 de réseaux synthétiques, Mac de dev, 07/12/2026) :
+
+  | Tuile | ms | Ko |
+  |---|---|---|
+  | France z5 / z6 | 25 / 10 | 15 |
+  | Paris z8 / z11 / z13 | 83 / 178 / 23 | 44 / 369 / 91 |
+  | Paris z14 / z15 / z16 | 39 / 3 / 1 | 24 / 6 / 3 |
+  | z8, filtre type | 51 | 44 |
+  | z5, filtre SSID | 58 | 6 |
+  | z5 / z8, filtre de dates | 1 186 / 575 | 15 / 42 |
+  | z11, FreeNet | 276 | 140 |
+
+  Sans filtre, tout est sous 200 ms. Les filtres de dates aux zooms faibles parcourent beaucoup de réseaux (≈ 1 s) : acceptable pour un outil mono-utilisateur, la tuile est ensuite en cache. Piste si besoin : niveau de pyramide par mois.
+
+## ADR-022 — Carte côté client
+- MapLibre GL 6. Fond OpenFreeMap (TileJSON `url`), styles Nightvision et Standard écrits à la main sur le schéma OpenMapTiles (`apps/web/src/map/basemap.ts`), lueur Nightvision = trait large flouté sous les routes principales.
+- **Pas de `glyphs` ni de sprite** : les libellés sont dessinés avec IBM Plex Sans déjà servie par l'appli (mode polices locales de MapLibre ≥ 5.11). Aucun serveur de polices tiers ; la hiérarchie passe par la taille et la couleur.
+- Couches réseaux insérées sous le premier libellé du fond ; SSID au-dessus. Changer de coloration = `setPaintProperty` ; changer de filtres = `setTiles` ; changer de fond = diff de style, la source des réseaux est conservée.
+- Avec Vite, le worker MapLibre est fourni par `setWorkerUrl(…?worker&url)` (obligatoire en v6 avec un bundler). La page carte est chargée à la demande (MapLibre ≈ 1,1 Mo hors du bundle principal).
+- **Coloration sécurité** : réseau individuel = son niveau ; cellule agrégée = sécurité **moyenne** interpolée (la plus fragile colorait presque toutes les cellules denses en rouge) ; la plus fragile reste dans la tuile (`smin`). Palette validée (skill dataviz) sur le fond Nightvision : CVD ΔE ≥ 10, vision normale ΔE ≥ 15, contraste ≥ 3:1 ; l'ordre rouge → vert de la SPEC est conservé, et la légende et la fiche affichent toujours le libellé (jamais la couleur seule).
+- État de carte dans l'URL (`lat`, `lon`, `z`, `coloring`, `view`, `labels`, filtres), validé clé par clé ; « Enregistrer par défaut » stocke cet état dans `app_setting.map_defaults`.
+- Phase 6 : la CSP devra autoriser `tiles.openfreemap.org` (connect-src), `worker-src 'self' blob:` et les images `data:` de MapLibre.

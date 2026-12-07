@@ -16,7 +16,7 @@ test('redirige vers la connexion puis ouvre la page authentifiée', async ({ pag
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toBeVisible()
   await page.getByRole('link', { name: 'Carte' }).click()
-  await expect(page.getByRole('heading', { name: 'Carte' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Paramètres de la carte' })).toBeVisible()
   await page.screenshot({ path: '../../test-results/shell.png' })
 
   await page.getByRole('button', { name: 'Se déconnecter' }).click()

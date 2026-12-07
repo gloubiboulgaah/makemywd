@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { cellIdFromPolygon, cellSize, parseLatLon, toMercator } from './geo.ts'
+
+describe('geo', () => {
+  it('retrouve la cellule à partir de son polygone', () => {
+    const z = 12
+    const size = cellSize(z)
+    const cx = 270_000
+    const cy = 300_000
+    const H = 20037508.342789244
+    const toLonLat = (x: number, y: number) => [
+      (x / H) * 180,
+      (Math.atan(Math.exp((y / H) * Math.PI)) * 360) / Math.PI - 90,
+    ]
+    const x0 = cx * size - H
+    const y0 = cy * size - H
+    const ring = [
+      toLonLat(x0, y0),
+      toLonLat(x0 + size, y0),
+      toLonLat(x0 + size, y0 + size),
+      toLonLat(x0, y0 + size),
+      toLonLat(x0, y0),
+    ]
+    expect(cellIdFromPolygon(ring)).toBe(`${z}/${cx}/${cy}`)
+  })
+  it('projette en Web Mercator', () => {
+    expect(toMercator(180, 0).x).toBeCloseTo(20037508.34, 1)
+    expect(toMercator(0, 0).y).toBeCloseTo(0, 6)
+  })
+  it('lit des coordonnées saisies', () => {
+    expect(parseLatLon('45.75, 4.85')).toEqual({ lat: 45.75, lon: 4.85 })
+    expect(parseLatLon('-33.9 18.4')).toEqual({ lat: -33.9, lon: 18.4 })
+    expect(parseLatLon('Lyon')).toBeNull()
+    expect(parseLatLon('95, 4')).toBeNull()
+  })
+})

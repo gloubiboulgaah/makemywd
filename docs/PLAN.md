@@ -28,10 +28,10 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte
-- [ ] Martin + `networks_tile` + `grid_cell`, mesure EXPLAIN ANALYZE sur 1 M
-- [ ] Styles Nightvision / Standard (OpenFreeMap)
-- [ ] Carrés agrégés et individuels, 4 colorations, panneau, fiche réseau, URL
-- [ ] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
+- [x] Martin + `networks_tile` + `grid_cell`, mesure EXPLAIN ANALYZE sur 1 M
+- [x] Styles Nightvision / Standard (OpenFreeMap)
+- [x] Carrés agrégés et individuels, 4 colorations, panneau, fiche réseau, URL
+- [x] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
 
 ## Phase 4 — Statistiques
 - [ ] Onglets SPEC §4.2, chaque chiffre testé en SQL
@@ -40,4 +40,4 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [ ] Mise en page SPEC §4.4, desktop et 1280 px
 
 ## Phase 6 — Durcissement et déploiement
-- [ ] En-têtes, limites, sauvegarde/restauration, Dockerfiles prod, `docs/DEPLOY.md` (Coolify)
+- [ ] En-têtes (CSP : OpenFreeMap, worker MapLibre, voir ADR-022), limites, sauvegarde/restauration, Dockerfiles prod, `docs/DEPLOY.md` (Coolify)

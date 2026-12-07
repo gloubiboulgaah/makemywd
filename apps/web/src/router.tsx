@@ -3,10 +3,12 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router'
 import { meQuery } from './auth.ts'
+import { validateMapSearch } from './map/search.ts'
 import { LoginPage } from './routes/login.tsx'
 import { UploadPage } from './routes/upload.tsx'
 import { EmptyPage, Shell } from './ui/Shell.tsx'
@@ -47,7 +49,13 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
     page('/', 'Accueil', 'Aucune donnée pour l’instant. Importe un premier fichier depuis Import.'),
-    page('/map', 'Carte', 'La carte arrive en phase 3.'),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/map',
+      validateSearch: validateMapSearch,
+      // MapLibre (~1 Mo) n'est chargé qu'en ouvrant la carte.
+      component: lazyRouteComponent(() => import('./routes/map.tsx'), 'MapPage'),
+    }),
     page('/stats', 'Statistiques', 'Les statistiques arrivent en phase 4.'),
     createRoute({ getParentRoute: () => appRoute, path: '/upload', component: UploadPage }),
   ]),
