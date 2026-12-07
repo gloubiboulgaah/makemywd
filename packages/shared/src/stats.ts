@@ -38,6 +38,10 @@ export type GeneralStats = {
   files1DayAgo: number
   files2DaysAgo: number
   filesQueued: number
+  /** Wi-Fi ouverts ou fragiles (robustesse ≤ 1 : aucun chiffrement, WEP, ou affaibli par WPS/TKIP). */
+  fragile: number
+  /** Fin du dernier import terminé (ISO), null sans import. */
+  lastImport: string | null
   encryption: Counted<Encryption>[]
 }
 
@@ -127,3 +131,6 @@ export const STATS_TOTAL_COLOR = '#ff4d4d'
 /** Barres de classement (SSID, constructeurs, zones…). */
 export const STATS_BAR_COLOR = '#3f6ea8'
 export const MAC_KIND_COLORS = { universal: '#5aa9ff', local: '#ffb020', unknown: '#6b7685' }
+/** Ordre catégoriel fixe (validé au skill dataviz sur --color-panel, CVD ΔE ≥ 11,1). « Autres » neutre. */
+export const CATEGORICAL = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b'] as const
+export const OTHER_COLOR = '#6b7685'

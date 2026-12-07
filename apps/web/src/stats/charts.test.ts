@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLocalOctet, movingAverage, networksOverTime } from './charts.ts'
+import { bandsOf, isLocalOctet, movingAverage, networksOverTime, topWithOther } from './charts.ts'
 
 describe('movingAverage', () => {
   it('n = 1 : série inchangée', () => {
@@ -33,5 +33,22 @@ describe('networksOverTime', () => {
     const series = o.series as { data: number[]; yAxisIndex?: number }[]
     expect(series[0]?.data).toEqual([2, 1])
     expect(series[1]).toMatchObject({ data: [2, 2], yAxisIndex: 1 })
+  })
+})
+
+describe('bandsOf / topWithOther', () => {
+  it('2,4 / 5 / 6 GHz selon le code de canal', () => {
+    expect(
+      bandsOf([
+        { key: '6', n: 3 },
+        { key: '36', n: 2 },
+        { key: '1005', n: 1 },
+      ]),
+    ).toEqual({ '2,4 GHz': 3, '5 GHz': 2, '6 GHz': 1 })
+  })
+  it('regroupe la queue en « Autres »', () => {
+    const items = [5, 4, 3, 2].map((n, i) => ({ key: `v${i}`, n }))
+    expect(topWithOther(items, 2)).toEqual([...items.slice(0, 2), { key: 'Autres', n: 5 }])
+    expect(topWithOther(items, 4)).toEqual(items)
   })
 })

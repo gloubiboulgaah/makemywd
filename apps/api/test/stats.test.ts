@@ -163,7 +163,10 @@ describe('statistiques', () => {
       files1DayAgo: 1,
       files2DaysAgo: 1,
       filesQueued: 1,
+      // Ouvert (Maison, 0) et WEP (freebox, 1) ; WPA sans WPS reste à 2.
+      fragile: 2,
     })
+    expect(g.lastImport).not.toBeNull()
     expect(g.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(Object.fromEntries(g.encryption.map((e) => [e.key, e.n]))).toEqual({
       wpa3: 1,

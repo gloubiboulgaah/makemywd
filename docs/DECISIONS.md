@@ -144,3 +144,12 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
 - Graphiques ECharts (imports modulaires, chargés seulement sur `/stats`) habillés par un thème construit
   depuis les tokens de `theme.css`. Zoom : sélection de plage, molette ; double-clic pour revenir. Lissage = moyenne glissante N jours.
 - Classements en tableaux HTML (barres CSS) plutôt qu'en canvas : lisibles, accessibles, sans légende.
+
+## ADR-025 — Accueil
+- Bande de chiffres : réseaux Wi-Fi uniques (+ BT et cellules), nouveaux aujourd'hui, observations Wi-Fi,
+  part « ouverts ou fragiles » = robustesse ≤ 1 (même échelle que la coloration de la carte), dernier import terminé.
+- Anneaux (1/3) : chiffrement, types, bandes (couleurs des canaux de la carte), 5 premiers constructeurs + « Autres ».
+  Palette catégorielle fixe `CATEGORICAL` (référence du skill dataviz, validée sur `--color-panel`).
+- Carte (2/3) : même `MapCanvas` que `/map`, avec les préférences enregistrées et la légende, sans panneau ;
+  « Ouvrir en plein écran » transmet la caméra courante. MapLibre et ECharts restent chargés à la demande.
+- Les briques de `/stats` (anneaux, séries, panneaux) sont partagées dans `stats/ui.tsx`.

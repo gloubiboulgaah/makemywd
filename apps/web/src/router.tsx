@@ -12,7 +12,7 @@ import { validateMapSearch } from './map/search.ts'
 import { LoginPage } from './routes/login.tsx'
 import { UploadPage } from './routes/upload.tsx'
 import { validateStatsSearch } from './stats/search.ts'
-import { EmptyPage, Shell } from './ui/Shell.tsx'
+import { Shell } from './ui/Shell.tsx'
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -39,17 +39,14 @@ const appRoute = createRoute({
   component: Shell,
 })
 
-const page = <TPath extends string>(path: TPath, title: string, hint: string) =>
-  createRoute({
-    getParentRoute: () => appRoute,
-    path,
-    component: () => <EmptyPage title={title} hint={hint} />,
-  })
-
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
-    page('/', 'Accueil', 'Aucune donnée pour l’instant. Importe un premier fichier depuis Import.'),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/',
+      component: lazyRouteComponent(() => import('./routes/home.tsx'), 'HomePage'),
+    }),
     createRoute({
       getParentRoute: () => appRoute,
       path: '/map',

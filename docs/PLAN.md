@@ -38,7 +38,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Onglets SPEC §4.2, chaque chiffre testé en SQL (ADR-024)
 
 ## Phase 5 — Accueil
-- [ ] Mise en page SPEC §4.4, desktop et 1280 px
+- [x] Mise en page SPEC §4.4, desktop et 1280 px (ADR-025)
 
 ## Phase 6 — Durcissement et déploiement
 - [ ] En-têtes (CSP : OpenFreeMap, worker MapLibre, voir ADR-022), limites, sauvegarde/restauration, Dockerfiles prod, `docs/DEPLOY.md` (Coolify)

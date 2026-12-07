@@ -140,7 +140,8 @@ export function donut(
 }
 
 const channelLabel = (code: number) => (code > 1000 ? `${code - 1000}` : `${code}`)
-const band = (code: number) => (code > 1000 ? '6 GHz' : code > 14 ? '5 GHz' : '2,4 GHz')
+const band = (code: number): (typeof BANDS)[number] =>
+  code > 1000 ? '6 GHz' : code > 14 ? '5 GHz' : '2,4 GHz'
 
 /** Réseaux Wi-Fi par canal, une couleur par bande (mêmes couleurs que la carte). */
 export function channelBars(channels: Counted[]): ChartOption {
@@ -196,4 +197,18 @@ export function octetBars(octets: Counted[]): ChartOption {
       data: octets.map((o) => (kind(o.key) === k ? o.n : 0)),
     })),
   }
+}
+
+export const BANDS = ['2,4 GHz', '5 GHz', '6 GHz'] as const
+/** Regroupe les réseaux par bande à partir des codes de canal (6 GHz = 1000 + canal). */
+export function bandsOf(channels: Counted[]): Record<(typeof BANDS)[number], number> {
+  const out = { '2,4 GHz': 0, '5 GHz': 0, '6 GHz': 0 }
+  for (const c of channels) out[band(Number(c.key))] += c.n
+  return out
+}
+/** Les n premiers, puis le reste regroupé en « Autres ». */
+export function topWithOther(items: Counted[], n: number): Counted[] {
+  const head = items.slice(0, n)
+  const rest = items.slice(n).reduce((s, i) => s + i.n, 0)
+  return rest > 0 ? [...head, { key: 'Autres', n: rest }] : head
 }
