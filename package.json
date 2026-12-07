@@ -7,6 +7,9 @@
     "node": ">=26"
   },
   "scripts": {
+    "mwd": "node --env-file-if-exists=.env scripts/mwd.mjs",
+    "start": "node --env-file-if-exists=.env scripts/mwd.mjs start",
+    "clean": "node --env-file-if-exists=.env scripts/mwd.mjs clean",
     "dev": "pnpm --parallel --filter @makemywd/api --filter @makemywd/web dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",

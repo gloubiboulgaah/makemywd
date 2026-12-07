@@ -27,6 +27,7 @@ export async function generalStats(pool: pg.Pool, tz: string): Promise<GeneralSt
               count(*) FILTER (WHERE net_type IN ('ble', 'bt'))::int AS bt,
               count(*) FILTER (WHERE net_type IN ${CELL_TYPES})::int AS cells,
               count(*) FILTER (WHERE net_type = 'wifi' AND is_default_ssid(ssid))::int AS "defaultSsid",
+              count(*) FILTER (WHERE net_type = 'wifi' AND robustness <= 1)::int AS fragile,
               count(*) FILTER (WHERE net_type = 'wifi'
                 AND (first_seen AT TIME ZONE $1)::date = (SELECT today FROM d))::int AS "newToday",
               count(*) FILTER (WHERE net_type = 'wifi'
@@ -40,7 +41,8 @@ export async function generalStats(pool: pg.Pool, tz: string): Promise<GeneralSt
                 AND (uploaded_at AT TIME ZONE $1)::date = (SELECT today FROM d) - 1)::int AS "files1DayAgo",
               count(*) FILTER (WHERE status = 'done'
                 AND (uploaded_at AT TIME ZONE $1)::date = (SELECT today FROM d) - 2)::int AS "files2DaysAgo",
-              count(*) FILTER (WHERE status IN ('queued', 'parsing', 'recalc'))::int AS "filesQueued"
+              count(*) FILTER (WHERE status IN ('queued', 'parsing', 'recalc'))::int AS "filesQueued",
+              max(coalesce(finished_at, uploaded_at)) FILTER (WHERE status = 'done') AS "lastImport"
        FROM source_file)
      SELECT to_char((SELECT today FROM d), 'YYYY-MM-DD') AS today, n.*, f.*,
             (SELECT count(*) FROM observation WHERE net_type = 'wifi')::int AS "wifiObservations"
@@ -73,6 +75,8 @@ export async function generalStats(pool: pg.Pool, tz: string): Promise<GeneralSt
     files1DayAgo: r.files1DayAgo,
     files2DaysAgo: r.files2DaysAgo,
     filesQueued: r.filesQueued,
+    fragile: r.fragile,
+    lastImport: r.lastImport ? new Date(r.lastImport).toISOString() : null,
     encryption: ENCRYPTIONS.map((key) => ({ key, n: byKey.get(key) ?? 0 })),
   }
 }
