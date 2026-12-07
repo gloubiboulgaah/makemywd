@@ -82,7 +82,7 @@ Copie le fonctionnement de la carte WiGLE (captures dans `docs/reference/`).
 **Coloration** : menu déroulant avec aperçu du dégradé, comme WiGLE (capture 1) :
 | Mode | Signification | Dégradé |
 |---|---|---|
-| `density` | densité de réseaux | jaune (dense) → orange → rouge → magenta → violet (épars) |
+| `density` | densité de scans (ADR-023 ; densité de réseaux : `networks`) | jaune (très scanné) → orange → rouge → magenta → violet (peu scanné) |
 | `QoS` | qualité de l'estimation | rouge (0) → jaune → vert (7) |
 | `channel` | canal Wi-Fi | palette catégorielle : bleu clair → orange → rose, regroupée par bande 2,4 / 5 / 6 GHz |
 | `security` (**nouveau**) | **fragilité** de la sécurité du réseau | rouge = ouvert → rouge-orangé = WEP → orange = WPA/TKIP → jaune = WPA2-PSK → vert clair = WPA2-Enterprise ou transition WPA2/WPA3 → vert = WPA3-SAE / OWE ; gris = inconnu |

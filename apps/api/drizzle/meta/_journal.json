@@ -36,6 +36,20 @@
       "when": 1796660866874,
       "tag": "0004_qos_spread",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796661755166,
+      "tag": "0005_map_tiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796665037673,
+      "tag": "0006_pixel_density",
+      "breakpoints": true
     }
   ]
 }

@@ -14,13 +14,16 @@
     "auth:hash": "node src/auth/hash-cli.ts",
     "db:seed:synthetic": "node --env-file-if-exists=../../.env src/seed/cli.ts",
     "data:oui": "node --env-file-if-exists=../../.env src/data/oui.ts",
-    "data:admin": "node --env-file-if-exists=../../.env src/data/admin.ts"
+    "data:admin": "node --env-file-if-exists=../../.env src/data/admin.ts",
+    "bench:tiles": "sh bench/run.sh"
   },
   "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/pg-copy-streams": "^1.2.5",
     "drizzle-kit": "0.31.11",
+    "pbf": "^5.2.1",
     "vitest": "5.1.2"
   },
   "dependencies": {

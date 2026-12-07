@@ -1,3 +1,4 @@
+import { mapFilterSchema } from '@makemywd/shared'
 import { Hono } from 'hono'
 import { getCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
@@ -11,6 +12,7 @@ import type { ImportEvents } from './events.ts'
 import type { Jobs } from './jobs/queue.ts'
 import { authRoutes } from './routes/auth.ts'
 import { importRoutes } from './routes/imports.ts'
+import { mapRoutes, networkRoutes } from './routes/map.ts'
 import { uploadRoutes } from './routes/uploads.ts'
 
 export type AppDeps = {
@@ -60,12 +62,31 @@ export function createApp(deps: AppDeps) {
 
   app.route('/api/uploads', uploadRoutes)
   app.route('/api/imports', importRoutes)
+  app.route('/api/map', mapRoutes)
+  app.route('/api/networks', networkRoutes)
 
   // Proxy vers Martin, jamais exposé directement (ADR-004). Le cookie n'est pas transmis.
-  app.get('/tiles/*', (c) => {
-    const url = new URL(c.req.url)
-    const target = `${c.var.config.MARTIN_URL}${url.pathname.slice('/tiles'.length)}${url.search}`
-    return proxy(target, { headers: { 'Accept-Encoding': c.req.header('Accept-Encoding') ?? '' } })
+  // Seules les tuiles réseaux passent, avec des filtres validés (ADR-021).
+  app.get('/tiles/networks/:z{[0-9]{1,2}}/:x{[0-9]{1,7}}/:y{[0-9]{1,7}}', async (c) => {
+    const z = Number(c.req.param('z'))
+    const x = Number(c.req.param('x'))
+    const y = Number(c.req.param('y'))
+    if (z > 22 || x >= 2 ** z || y >= 2 ** z) return c.json({ error: 'Tuile invalide' }, 400)
+    const filter = mapFilterSchema.safeParse(c.req.query())
+    if (!filter.success) return c.json({ error: 'Filtres invalides' }, 400)
+    const qs = new URLSearchParams(filter.data as Record<string, string>).toString()
+    const res = await proxy(
+      `${c.var.config.MARTIN_URL}/networks/${z}/${x}/${y}${qs ? `?${qs}` : ''}`,
+      {
+        headers: { 'Accept-Encoding': c.req.header('Accept-Encoding') ?? '' },
+      },
+    )
+    // Une URL versionnée (v = version des données) ne change jamais de contenu.
+    res.headers.set(
+      'Cache-Control',
+      filter.data.v ? 'private, max-age=604800, immutable' : 'private, no-cache',
+    )
+    return res
   })
 
   app.notFound((c) => c.json({ error: 'Introuvable' }, 404))
