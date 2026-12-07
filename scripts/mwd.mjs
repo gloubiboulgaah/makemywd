@@ -54,7 +54,7 @@ function emptyDir(dir) {
 /** Arrête les serveurs de dev (API :3000, web :5173) qui tourneraient encore. */
 function stopDev() {
   for (const port of [3000, 5173]) {
-    const out = spawnSync('lsof', ['-tiTCP:' + port, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout
+    const out = spawnSync('lsof', [`-tiTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout
     for (const pid of out.split('\n').filter(Boolean)) {
       process.kill(Number(pid))
       console.log(`  port ${port} : processus ${pid} arrêté`)
@@ -85,7 +85,7 @@ const COMMANDS = {
     () => {
       compose('ps')
       const busy = [3000, 5173].map((p) => {
-        const r = spawnSync('lsof', ['-tiTCP:' + p, '-sTCP:LISTEN'], {
+        const r = spawnSync('lsof', [`-tiTCP:${p}`, '-sTCP:LISTEN'], {
           encoding: 'utf8',
         }).stdout.trim()
         return `  port ${p} : ${r ? `occupé (pid ${r.split('\n').join(', ')})` : 'libre'}`
