@@ -129,3 +129,18 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
   Validateur dataviz sur les couleurs de signature : contraste ≥ 3:1 partout ; le cyan « networks » et le bleu 2,4 GHz du canal restent proches (ΔE 12,7), accepté car ces colorations ne se superposent jamais.
 - **Robustesse** = niveau de sécurité diminué d'un point par faille repérée dans l'AuthMode (WPS, TKIP au-delà de WPA), sans descendre sous 1 (0 ouvert et 1 WEP inchangés) : fonction `network_robustness`, colonne générée `network.robustness`, agrégée dans `grid_cell` (smin / ssum / sn). La fiche réseau affiche la robustesse et les failles.
 - **Mesure** (même base de 1 M réseaux répartis uniformément sur Paris, pire cas : toutes les cellules sont pleines) : z5 43 ms (60 Ko), z8 151 ms (202 Ko), z11 416 ms (999 Ko), z13 74 ms, z14–z16 ≤ 13 ms ; z5 filtré par dates 1,45 s. Les tuiles pèsent environ 4 fois plus qu'avec 128 cellules ; sur des traces réelles (le long des routes), la plupart des cellules sont vides.
+
+## ADR-024 — Statistiques : définitions
+- Une route par onglet (`/api/stats/{general,timeline,ssids,radio,geo,devices,processing}`), requêtes dans
+  `apps/api/src/stats/queries.ts`, chaque chiffre vérifié sur données synthétiques (`test/stats.test.ts`).
+- Jours comptés dans `STATS_TZ` (défaut `Europe/Paris`). « Nouveau » = `first_seen` du réseau ce jour-là.
+- « Avec position » = total : les observations sans coordonnées sont rejetées à l'import.
+- Chiffrement : `encryption_category(security_level)` (5 WPA3, 3–4 WPA2, 2 WPA, 1 WEP, 0 aucun, null inconnu).
+  Couleurs ordinales rouge → vert validées au validateur dataviz ; « inconnu » neutre.
+- SSID par défaut : motifs regex dans `app_setting.default_ssid_patterns` (modifiables sans migration).
+- Fichiers « aujourd'hui / il y a 1 / 2 jours » : fichiers terminés, par date d'envoi ; « en file » = queued, parsing, recalc.
+- Exception assumée au principe « un seul axe » : le graphe « Réseaux Wi-Fi dans le temps » garde barres
+  quotidiennes + total cumulé sur deux axes, comme WiGLE (SPEC §4.2).
+- Graphiques ECharts (imports modulaires, chargés seulement sur `/stats`) habillés par un thème construit
+  depuis les tokens de `theme.css`. Zoom : sélection de plage, molette ; double-clic pour revenir. Lissage = moyenne glissante N jours.
+- Classements en tableaux HTML (barres CSS) plutôt qu'en canvas : lisibles, accessibles, sans légende.

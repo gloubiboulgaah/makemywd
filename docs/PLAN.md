@@ -35,7 +35,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
 
 ## Phase 4 — Statistiques
-- [ ] Onglets SPEC §4.2, chaque chiffre testé en SQL
+- [x] Onglets SPEC §4.2, chaque chiffre testé en SQL (ADR-024)
 
 ## Phase 5 — Accueil
 - [ ] Mise en page SPEC §4.4, desktop et 1280 px

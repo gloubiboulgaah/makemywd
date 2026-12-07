@@ -50,6 +50,13 @@
       "when": 1796665037673,
       "tag": "0006_pixel_density",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796667593924,
+      "tag": "0007_stats",
+      "breakpoints": true
     }
   ]
 }
