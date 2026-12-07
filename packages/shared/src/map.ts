@@ -129,6 +129,8 @@ export type NetworkDetail = {
   lastSeen: string
   lat: number
   lon: number
+  /** Dispersion a posteriori de la position affinée par le signal (m, 1 σ) ; null = barycentre. */
+  geoSigma: number | null
   ouiVendor: string | null
   macKind: 'universal' | 'local' | null
   moved: boolean

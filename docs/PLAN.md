@@ -25,6 +25,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] DBSCAN par réseau, barycentre pondéré, meilleure grappe, drapeau « déplacé »
 - [x] QoS 0–7, recalcul incrémental
 - [x] OUI (`data:oui`), limites administratives (`data:admin`)
+- [x] Position affinée par le signal (moyenne a posteriori, `geo_sigma`), recalcul de l'existant (ADR-028)
 - [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte

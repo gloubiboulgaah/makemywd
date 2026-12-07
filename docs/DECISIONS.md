@@ -154,7 +154,7 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
   « Ouvrir en plein écran » transmet la caméra courante. MapLibre et ECharts restent chargés à la demande.
 - Les briques de `/stats` (anneaux, séries, panneaux) sont partagées dans `stats/ui.tsx`.
 
-## ADR-026 — Position affinée par la force du signal
+## ADR-026 — Position affinée par la force du signal (remplacé par ADR-028)
 - Constat : le barycentre pondéré reste dans l'enveloppe des points d'observation, donc un réseau vu depuis
   une trace GPS est toujours placé sur la trace.
 - `refine_positions` (migration 0008, appelée par `recalc_networks` après l'estimation) cherche, autour du
@@ -171,4 +171,29 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
 ## ADR-027 — Routes du fond masquables
 - Option `roads` (défaut vrai) dans l'état de carte (URL, « Set default ») : masque lignes, lueur, bordures et noms
   de rues du fond ; les voies ferrées restent. Bascule par visibilité des couches, sans recharger le style.
+
+## ADR-028 — Position : moyenne a posteriori, et recalcul de l'existant
+Contexte : les réseaux apparaissaient tous sur la trace GPS. Trois causes cumulées :
+1. la migration 0008 n'a jamais recalculé les réseaux existants (contrairement aux migrations 0003 à 0006) :
+   `refine_positions` n'avait tourné sur aucun réseau importé avant elle ;
+2. même recalculé, l'ancien garde-fou `min_spread_m = 10` excluait 907 des 966 réseaux à ≥ 4 observations
+   (un virage de 18 m sur 140 m a un écart latéral de 6 m, indiscernable du bruit GPS d'une ligne droite) ;
+3. la recherche par anneaux (10, 20, 35, 50, 75, 100, 150 m × 16 directions) laissait des trous de 30 m,
+   et le poids `(rssi + 100)²` dans les résidus donnait tout le poids aux mesures fortes, ce qui choisissait
+   un bord de route arbitraire quand la géométrie était symétrique.
+
+Décision : remplacer le minimum de variance par une **moyenne a posteriori** sur une grille de positions
+autour du barycentre (vraisemblance profilée sur P0, bruit `sigma_db = 6`, prior de proximité `prior_m = 30`
+par rapport à l'observation la plus proche), puis passe fine de 2,5 m. Paramètres dans `app_setting.trilateration`.
+Sur une trace rectiligne les deux côtés sont symétriques : la moyenne reste sur la trace (aucun côté inventé).
+Sur un virage, un carrefour ou deux passes, la vraisemblance tranche et la moyenne sort de la trace.
+`network.geo_sigma` stocke la dispersion a posteriori (m, 1 σ, ambiguïté de côté comprise) et la fiche l'affiche.
+`min_obs = 4` (à 3 observations, le modèle peut s'ajuster exactement : dispersion artificiellement nulle).
+Enfin, la migration 0009 recalcule **tous** les réseaux, comme les migrations de phase 2/3.
+
+Conséquences mesurées sur les données de dev (2 fichiers, 14 097 observations, 3 950 réseaux) : 966 réseaux
+affinés (24 %), déplacement médian 7 m, p90 20 m, p99 53 m ; 646 bougent de plus de 5 m. Les traces
+rectilignes restent sur la route, les carrefours en sortent. Sans vérité terrain, la précision absolue reste
+limitée par le multipath et la puissance d'émission inconnue : c'est une estimation, pas un relevé.
+Après un changement d'algorithme : `pnpm mwd recalc`.
 

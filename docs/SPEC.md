@@ -57,6 +57,7 @@ Reproduis la méthode WiGLE, documentée dans leur FAQ :
 Implémentation attendue, dans PostGIS (pas en JavaScript) :
 1. **Clustering par réseau** : `ST_ClusterDBSCAN` sur les observations d'un même bssid, dans une projection métrique. Le rayon dépend du type (Wi-Fi ≈ 300 m, BLE ≈ 100 m, cellule ≈ 2 km), configurable.
 2. **Barycentre pondéré par grappe** : poids `w = max(1, rssi + 100)²`, pour convertir des dBm négatifs en force positive mise au carré, à la manière de WiGLE. Isole la fonction de poids pour pouvoir la changer.
+   Puis **affinage par le signal** : la position finale n'est pas le barycentre mais la moyenne a posteriori d'un modèle d'affaiblissement log-distance (voir ADR-028) ; sur une trace rectiligne, elle reste sur la trace, faute d'information sur le côté.
 3. **Meilleure grappe** : poids total maximal ; en cas d'égalité, la plus récente. Stocke **toutes** les grappes (table dédiée) pour les afficher dans la fiche du réseau, avec un drapeau « réseau probablement déplacé » si plusieurs grappes sont séparées dans le temps.
 4. **Recalcul incrémental** : après un import ou une suppression de fichier, ne recalcule **que** les bssid concernés.
 5. **QoS (0 à 7)**, comme le champ QoS de WiGLE, basé chez eux sur le nombre d'observations et d'observateurs. Ici je suis seul : construis un score documenté à partir du nombre d'observations, du nombre de sessions et de jours distincts, et de la **couverture angulaire** des observations autour du barycentre (vu d'un seul côté = moins fiable). Teste-le.
