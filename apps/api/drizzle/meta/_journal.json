@@ -99,6 +99,13 @@
       "when": 1796685547804,
       "tag": "0013_fixed_position",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796688935420,
+      "tag": "0014_gps_checks",
+      "breakpoints": true
     }
   ]
 }

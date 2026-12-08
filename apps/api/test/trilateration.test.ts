@@ -61,10 +61,24 @@ type SeedOpts = {
   seed?: number
   /** Puissance à 1 m (dBm). */
   p0?: number
+  /** Secondes entre deux mesures (60 par défaut) et instant de départ (s depuis 10:00). */
+  stepS?: number
+  t0S?: number
+  /** false : insère sans réestimer (fichier en cours d'import). */
+  recalc?: boolean
 }
 
 async function seed(bssid: string, ap: P, path: Pt[], opts: SeedOpts = {}) {
-  const { type = 'wifi', jitter = 0, noise = 0, seed = 1, p0 = -35 } = opts
+  const {
+    type = 'wifi',
+    jitter = 0,
+    noise = 0,
+    seed = 1,
+    p0 = -35,
+    stepS = 60,
+    t0S = 0,
+    recalc = true,
+  } = opts
   const next = rng(seed)
   const obs = path.map((p) => {
     const x = p.x + (jitter ? jitter * randn(next) : 0)
@@ -80,7 +94,7 @@ async function seed(bssid: string, ap: P, path: Pt[], opts: SeedOpts = {}) {
         bssid,
         type,
         o.rssi,
-        new Date(Date.UTC(2026, 0, 1, 10, i)),
+        new Date(Date.UTC(2026, 0, 1, 10) + (t0S + i * stepS) * 1000),
         ll(o.x, o.y).lat,
         ll(o.x, o.y).lon,
         o.acc ?? null,
@@ -88,7 +102,7 @@ async function seed(bssid: string, ap: P, path: Pt[], opts: SeedOpts = {}) {
       ],
     )
   }
-  await pool.query('SELECT recalc_networks($1)', [[bssid]])
+  if (recalc) await pool.query('SELECT recalc_networks($1)', [[bssid]])
   // Barycentre pondéré de référence (ancienne estimation), en mètres.
   const w = (r: number) => Math.max(1, r + 100) ** 2
   const sw = obs.reduce((s, o) => s + w(o.rssi), 0)
@@ -363,5 +377,65 @@ describe('radios d’un même appareil et précision GPS', () => {
     } finally {
       await pool.query('DELETE FROM source_file WHERE id = 2')
     }
+  })
+})
+
+describe('vérifications du GPS (check_gps)', () => {
+  /** Contrôle le fichier puis réestime : position avant/après. */
+  async function checked(bssid: string, file = 1) {
+    await pool.query('SELECT check_gps($1)', [file])
+    await pool.query('SELECT recalc_networks($1)', [[bssid]])
+    const { rows } = await pool.query('SELECT lat, lon FROM network WHERE bssid = $1', [bssid])
+    return toM(rows[0])
+  }
+
+  it('saut du GPS : les points écartés de la trajectoire locale pèsent moins', async () => {
+    const ap = { x: 30, y: 20 }
+    // Marche le long de y = 0, une mesure toutes les 2 s ; au milieu, 4 points GPS partent à 150 m
+    // (l'appareil, lui, est resté sur la rue, au plus près de l'AP).
+    const path: Pt[] = line({ x: -100, y: 0 }, { x: 100, y: 0 }, 41).map((p, i) =>
+      i >= 24 && i < 28 ? { x: p.x, y: -150, acc: 5, at: p } : { ...p, acc: 5 },
+    )
+    const before = await seed('ee:00:00:00:02:01', ap, path, { stepS: 2 })
+    const after = await checked('ee:00:00:00:02:01')
+    const { rows } = await pool.query(
+      `SELECT count(*)::int AS n FROM observation WHERE bssid = 'ee:00:00:00:02:01' AND gps_err > 0`,
+    )
+    expect(rows[0].n).toBe(4)
+    expect(err(after, ap)).toBeLessThan(err(before.est, ap))
+    expect(err(after, ap)).toBeLessThan(25)
+  })
+
+  it('repère capté fort mais loin selon le GPS : le GPS est déclaré douteux', async () => {
+    // Repère bien placé, vu sur 2 sessions (fichiers 2 et 3), à l'origine.
+    const anchor = { x: 0, y: 0 }
+    const around: Pt[] = [
+      ...line({ x: -40, y: 8 }, { x: 40, y: 8 }, 9),
+      ...line({ x: -8, y: -40 }, { x: -8, y: 40 }, 9),
+    ].map((p) => ({ ...p, acc: 5 }))
+    await seed('ee:00:00:00:03:01', anchor, [
+      ...around.map((p) => ({ ...p, file: 2 })),
+      ...around.map((p) => ({ ...p, file: 3 })),
+    ])
+    // Fichier 1 (en cours d'import, pas encore réestimé) : on longe le repère (y = 2) mais le GPS a
+    // dérivé de 80 m vers le sud.
+    const truth = line({ x: -30, y: 2 }, { x: 30, y: 2 }, 13)
+    const drifted: Pt[] = truth.map((p) => ({ x: p.x, y: p.y - 80, acc: 8, at: p }))
+    await seed('ee:00:00:00:03:01', anchor, drifted, { stepS: 5, t0S: 3600, recalc: false })
+    // Réseau étudié : vu lors d'une marche correcte (fichier 4) et pendant la dérive (mêmes instants).
+    const ap = { x: 10, y: 25 }
+    const good: Pt[] = line({ x: -60, y: 40 }, { x: 60, y: 40 }, 13).map((p) => ({
+      ...p,
+      acc: 5,
+      file: 4,
+    }))
+    await seed('ee:00:00:00:04:01', ap, good, { stepS: 5 })
+    const before = await seed('ee:00:00:00:04:01', ap, drifted, { stepS: 5, t0S: 3600 })
+    const after = await checked('ee:00:00:00:04:01')
+    const { rows } = await pool.query(
+      `SELECT count(*)::int AS n FROM observation WHERE 1 = ANY (file_ids) AND gps_err > 50`,
+    )
+    expect(rows[0].n).toBeGreaterThan(10)
+    expect(err(after, ap)).toBeLessThan(err(before.est, ap))
   })
 })
