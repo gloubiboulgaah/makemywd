@@ -54,6 +54,15 @@ export type Timeline = {
   total: number[]
   /** Part (%) de chaque chiffrement dans le total cumulé à cette date. */
   encryption: Record<Encryption, number[]>
+  /**
+   * Détail à la minute (heure locale des statistiques, « AAAA-MM-JJ HH:MM ») : minutes où des
+   * réseaux Wi-Fi ont été vus pour la première fois, nouveaux réseaux de la minute, cumul et parts de
+   * chiffrement après elle.
+   */
+  minutes: string[]
+  perMinute: number[]
+  minuteTotal: number[]
+  minuteEncryption: Record<Encryption, number[]>
 }
 
 export type SsidStats = {

@@ -107,7 +107,7 @@ Copie le fonctionnement de la carte WiGLE (captures dans `docs/reference/`).
 Reprends la section « Statistics » de WiGLE (capture 3) avec ses onglets, **sans rien de lié à d'autres utilisateurs** (pas de Personal, Groups, Users ni classements) :
 - **Général** :
   - tableau des chiffres : réseaux Wi-Fi uniques, uniques avec position, observations (« locations ») Wi-Fi, appareils BT/BLE et avec position, cellules et avec position, réseaux à SSID par défaut (nombre et %, avec une liste de motifs configurable : Livebox-XXXX, freebox_, SFR_XXXX, Bbox-, TP-Link_, NETGEAR…), nouveaux réseaux aujourd'hui / avec position / hier, fichiers traités, fichiers importés aujourd'hui, 1 jour et 2 jours avant, fichiers en file d'attente ;
-  - *WiFi Networks Over Time* : barres quotidiennes grises, total cumulé rouge sur un second axe, zoom par sélection de plage, double-clic pour revenir, champ de lissage (moyenne glissante sur N jours) dans le coin ;
+  - *WiFi Networks Over Time* : à la minute (ADR-033) — nouveaux réseaux par minute en barres grises, total cumulé rouge en escalier sur un second axe, chaque jour en bande de fond légendée par son total ; le survol donne la minute exacte, zoom par sélection de plage ou molette jusqu'à la minute, double-clic pour revenir, champ de lissage (moyenne glissante sur N minutes) dans le coin. *WiFi Encryption Over Time* suit le même axe ;
   - *WiFi Encryption Over Time* : aires empilées en %, mêmes interactions ;
   - *Wireless Encryption* : anneau avec légende (WPA3, WPA2, WPA, WEP, inconnu, aucun), en nombres et en %.
 - **SSID / Constructeurs** : SSID les plus fréquents, constructeurs les plus fréquents (OUI IEEE importé localement par script).

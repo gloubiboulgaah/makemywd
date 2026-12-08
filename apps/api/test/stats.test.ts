@@ -190,6 +190,13 @@ describe('statistiques', () => {
       const sum = Object.values(t.encryption).reduce((s, v) => s + (v[i] ?? 0), 0)
       expect(sum).toBeCloseTo(100, 1)
     }
+    // À la minute : mêmes totaux, minutes croissantes au format local, derniers états identiques.
+    expect(t.minutes.every((m) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(m))).toBe(true)
+    expect([...t.minutes].sort()).toEqual(t.minutes)
+    expect(t.perMinute.reduce((a, b) => a + b, 0)).toBe(7)
+    expect(t.minuteTotal.at(-1)).toBe(7)
+    expect(t.minuteEncryption.wep.at(-1)).toBe(14.29)
+    expect(t.minutes.at(-1)?.slice(0, 10)).toBe(t.days.at(-1))
   })
 
   it('SSID et constructeurs', async () => {

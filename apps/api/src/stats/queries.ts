@@ -123,7 +123,44 @@ export async function timeline(pool: pg.Pool, tz: string): Promise<Timeline> {
       encryption[e].push(sum ? Math.round((running[e] / sum) * 10000) / 100 : 0)
     }
   })
-  return { days, daily, total, encryption }
+  return { days, daily, total, encryption, ...(await minuteSeries(pool, tz)) }
+}
+
+/** Séries à la minute : seules les minutes avec au moins un nouveau réseau Wi-Fi. */
+async function minuteSeries(pool: pg.Pool, tz: string) {
+  const { rows } = await pool.query<{ minute: string; key: Encryption; n: number }>(
+    `SELECT to_char(date_trunc('minute', first_seen AT TIME ZONE $1), 'YYYY-MM-DD HH24:MI') AS minute,
+            encryption_category(security_level) AS key, count(*)::int AS n
+     FROM network WHERE net_type = 'wifi' AND first_seen IS NOT NULL
+     GROUP BY 1, 2 ORDER BY 1`,
+    [tz],
+  )
+  const minutes: string[] = []
+  const perMinute: number[] = []
+  const minuteTotal: number[] = []
+  const minuteEncryption = Object.fromEntries(
+    ENCRYPTIONS.map((e) => [e, [] as number[]]),
+  ) as Record<Encryption, number[]>
+  const running = Object.fromEntries(ENCRYPTIONS.map((e) => [e, 0])) as Record<Encryption, number>
+  let sum = 0
+  const flush = () => {
+    minuteTotal.push(sum)
+    for (const e of ENCRYPTIONS)
+      minuteEncryption[e].push(sum ? Math.round((running[e] / sum) * 10000) / 100 : 0)
+  }
+  for (const r of rows) {
+    if (!r.key) continue
+    if (minutes[minutes.length - 1] !== r.minute) {
+      if (minutes.length) flush()
+      minutes.push(r.minute)
+      perMinute.push(0)
+    }
+    perMinute[perMinute.length - 1] = (perMinute[perMinute.length - 1] ?? 0) + r.n
+    running[r.key] += r.n
+    sum += r.n
+  }
+  if (minutes.length) flush()
+  return { minutes, perMinute, minuteTotal, minuteEncryption }
 }
 
 export async function ssidStats(pool: pg.Pool): Promise<SsidStats> {

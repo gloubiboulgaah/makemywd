@@ -137,10 +137,13 @@ export function TimePanel({
   title,
   timeline,
   build,
+  smoothing = true,
 }: {
   title: string
   timeline: Timeline
   build: (t: Timeline, smooth: number) => ChartOption
+  /** Lissage des nouveaux réseaux par minute (moyenne glissante sur N minutes). */
+  smoothing?: boolean
 }) {
   const [smooth, setSmooth] = useState(1)
   const id = useId()
@@ -149,18 +152,20 @@ export function TimePanel({
     <Panel
       title={title}
       aside={
-        <label htmlFor={id} className="flex items-center gap-1.5 text-xs text-fg-dim">
-          Lissage (jours)
-          <input
-            id={id}
-            type="number"
-            min={1}
-            max={90}
-            value={smooth}
-            onChange={(e) => setSmooth(Math.min(90, Math.max(1, Number(e.target.value) || 1)))}
-            className="field num h-7 w-14 px-1.5"
-          />
-        </label>
+        smoothing && (
+          <label htmlFor={id} className="flex items-center gap-1.5 text-xs text-fg-dim">
+            Lissage (minutes)
+            <input
+              id={id}
+              type="number"
+              min={1}
+              max={240}
+              value={smooth}
+              onChange={(e) => setSmooth(Math.min(240, Math.max(1, Number(e.target.value) || 1)))}
+              className="field num h-7 w-14 px-1.5"
+            />
+          </label>
+        )
       }
     >
       {timeline.days.length === 0 ? (

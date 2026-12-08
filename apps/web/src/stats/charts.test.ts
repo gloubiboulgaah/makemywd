@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { bandsOf, isLocalOctet, movingAverage, networksOverTime, topWithOther } from './charts.ts'
-
-describe('movingAverage', () => {
-  it('n = 1 : série inchangée', () => {
-    expect(movingAverage([1, 2, 3], 1)).toEqual([1, 2, 3])
-  })
-  it('moyenne glissante sur les n derniers jours, fenêtre partielle au début', () => {
-    expect(movingAverage([3, 0, 6, 3, 0], 3)).toEqual([3, 1.5, 3, 3, 3])
-  })
-})
+import {
+  bandsOf,
+  isLocalOctet,
+  minuteMs,
+  movingAverageByMinute,
+  networksOverTime,
+  topWithOther,
+} from './charts.ts'
 
 describe('isLocalOctet', () => {
   it('bit 0x02 du premier octet', () => {
@@ -20,19 +18,38 @@ describe('isLocalOctet', () => {
 })
 
 describe('networksOverTime', () => {
-  it('barres lissées sur le premier axe, cumul brut sur le second', () => {
-    const o = networksOverTime(
-      {
-        days: ['2026-01-01', '2026-01-02'],
-        daily: [2, 0],
-        total: [2, 2],
-        encryption: { wpa3: [], wpa2: [], wpa: [], wep: [], unknown: [], none: [] },
-      },
-      2,
-    )
-    const series = o.series as { data: number[]; yAxisIndex?: number }[]
-    expect(series[0]?.data).toEqual([2, 1])
-    expect(series[1]).toMatchObject({ data: [2, 2], yAxisIndex: 1 })
+  const t = {
+    days: ['2026-01-01', '2026-01-02'],
+    daily: [3, 0],
+    total: [3, 3],
+    encryption: { wpa3: [], wpa2: [], wpa: [], wep: [], unknown: [], none: [] },
+    minutes: ['2026-01-01 10:00', '2026-01-01 10:02'],
+    perMinute: [2, 1],
+    minuteTotal: [2, 3],
+    minuteEncryption: { wpa3: [], wpa2: [], wpa: [], wep: [], unknown: [], none: [] },
+  }
+
+  it('barres à la minute lissées, cumul en escalier sur le second axe, une bande par jour actif', () => {
+    const o = networksOverTime(t, 3)
+    const series = o.series as {
+      data: [number, number][]
+      yAxisIndex?: number
+      markArea?: { data: unknown[] }
+    }[]
+    const t0 = minuteMs('2026-01-01 10:00')
+    expect(series[0]?.data).toEqual([
+      [t0, 0.67],
+      [t0 + 120_000, 1],
+    ])
+    expect(series[1]).toMatchObject({ yAxisIndex: 1, step: 'end' })
+    expect(series[1]?.data.map((d) => d[1])).toEqual([2, 3])
+    expect(series[0]?.markArea?.data).toHaveLength(1)
+  })
+
+  it('moyenne glissante par minute : minutes absentes comptées à zéro', () => {
+    const m = [0, 60_000, 300_000]
+    expect(movingAverageByMinute(m, [4, 2, 6], 1)).toEqual([4, 2, 6])
+    expect(movingAverageByMinute(m, [4, 2, 6], 2)).toEqual([2, 3, 3])
   })
 })
 

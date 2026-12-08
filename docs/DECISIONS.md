@@ -264,3 +264,33 @@ corps `{lat, lon}` ou `null`). Simulation sur les données de dev (annulée) : l
 de 59–69 m à moins de 5 m du logement, les 99 réseaux captés depuis le logement se déplacent de 77 m en
 médiane (le biais du GPS).
 
+## ADR-032 — Vérifications simples du GPS
+Contexte : un GPS peut sauter ou dériver ; un réseau capté fort donne pourtant une borne sûre sur la
+distance (« capté à −45 dBm, il ne peut pas être à 75 m »). Plutôt qu'un SLAM complet (estimation
+conjointe des positions de scan et des réseaux, propagation de confiance), deux contrôles simples, faits
+avant le recalcul d'un fichier (`check_gps`, migration 0014) :
+- **Saut** : un point GPS à plus de max(40 m, 3 × précision) de la médiane des positions du fichier sur
+  ±20 s.
+- **Repère** : réseau Wi-Fi bien placé (`geo_sigma` ≤ 30 m, vu sur ≥ 2 sessions) capté à ≥ −55 dBm dans
+  les ±15 s. Avec une puissance à 1 m d'au plus −20 dBm, la portée maximale est `10^((−20 − rssi)/30)`
+  (7 m à −45 dBm). Si le point GPS est plus loin que portée + dispersion du repère + 25 m, il est douteux.
+Les points douteux (`observation.gps_err`, écart estimé) sont **écartés** de l'estimation par le signal
+(les pondérer par leur écart biaisait : le modèle `√(d² + a²)` les place tous à ~a mètres), sauf si une
+radio n'a que des points douteux. L'origine de la recherche devient le barycentre des mesures pondéré par
+le signal et la précision GPS (les points douteux ne l'attirent plus). La dispersion `geo_sigma` est
+bornée par la meilleure précision de position des mesures : 143 mesures au même endroit donnaient
+±0,3 m (la vraisemblance les compte comme indépendantes).
+Données de dev : 1,2 % des points du trajet en voiture écartés ; les deux sessions à domicile sont
+presque entièrement signalées. Limite assumée : un réseau vu uniquement depuis des points douteux garde
+une position incertaine (sa dispersion le dit) ; la position fixe (ADR-031) reste la correction.
+Seuils dans `app_setting.trilateration` (`jump_*`, `anchor_*`).
+
+## ADR-033 — Séries temporelles à la minute
+Les sessions de scan durent de quelques minutes à une demi-heure : la série par jour ne montrait que
+quelques barres. Les deux graphes temporels (statistiques et accueil) passent sur un axe du temps à la
+minute (`Timeline.minutes`, minutes avec au moins un nouveau réseau, heure locale `STATS_TZ`) ; les jours
+restent visibles en bandes de fond légendées par leur total. Infobulle : minute, nouveaux de la minute,
+cumul, total du jour. Zoom sans filtrage (`filterMode: 'none'`) pour garder axes et cumul hors des
+sessions. Le lissage devient une moyenne glissante sur N minutes (minutes absentes comptées à zéro). Les
+séries par jour de l'API sont conservées.
+

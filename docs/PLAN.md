@@ -29,6 +29,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Position : puissance à 1 m calibrée (Wi-Fi dès 1 observation), a priori bâtiments OpenFreeMap, `pnpm data:buildings` et lecture automatique après import (ADR-029)
 - [x] Position : radios d'un même appareil estimées ensemble, précision GPS intégrée (ADR-030)
 - [x] Position fixe d'un fichier enregistré immobile (journal d'import, ADR-031)
+- [x] Vérifications du GPS : sauts et incohérences avec les réseaux repères écartés (ADR-032)
 - [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte
@@ -40,6 +41,7 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 
 ## Phase 4 — Statistiques
 - [x] Onglets SPEC §4.2, chaque chiffre testé en SQL (ADR-024)
+- [x] Séries temporelles à la minute, jours en bandes de fond, survol précis (ADR-033)
 
 ## Phase 5 — Accueil
 - [x] Mise en page SPEC §4.4, desktop et 1280 px (ADR-025)

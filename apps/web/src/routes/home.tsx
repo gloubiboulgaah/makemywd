@@ -97,6 +97,7 @@ export function HomePage() {
                   title="Chiffrement Wi-Fi dans le temps"
                   timeline={t}
                   build={encryptionOverTime}
+                  smoothing={false}
                 />
               </>
             )}
