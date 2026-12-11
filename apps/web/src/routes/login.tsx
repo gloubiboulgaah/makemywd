@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { ApiError, api } from '../api.ts'
 import { meQuery } from '../auth.ts'
+import { CursorGlyph } from '../ui/cursor/Cursor.tsx'
 
 export function LoginPage() {
   const queryClient = useQueryClient()
@@ -34,7 +35,7 @@ export function LoginPage() {
     <main className="grid min-h-dvh place-items-center p-4">
       <form onSubmit={onSubmit} className="w-full max-w-80 border border-line bg-panel" noValidate>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2 font-mono text-sm">
-          <span aria-hidden className="size-2 bg-accent" />
+          <CursorGlyph frame={7} />
           MakemyWD
         </div>
         <div className="space-y-3 p-3">
