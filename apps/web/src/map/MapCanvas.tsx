@@ -1,6 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Coloring, MapFilter, MapView } from '@makemywd/shared'
 import type {
+  FilterSpecification,
   LayerSpecification,
   MapGeoJSONFeature,
   StyleSpecification,
@@ -54,6 +55,12 @@ type Opts = Pick<
   'view' | 'coloring' | 'labels' | 'roads' | 'filter' | 'individualZoom' | 'selected' | 'basemapUrl'
 >
 
+const selectedFilter = (bssid: string | null): FilterSpecification => [
+  '==',
+  ['get', 'bssid'],
+  bssid ?? '',
+]
+
 function networkLayers(o: Opts): LayerSpecification[] {
   const night = o.view === 'nightvision'
   return [
@@ -66,17 +73,32 @@ function networkLayers(o: Opts): LayerSpecification[] {
       paint: { 'fill-color': fillColor(o.coloring), 'fill-antialias': false },
     },
     {
-      id: 'nw-selected',
-      type: 'circle',
+      // Zoom ≥ 16 : un carré par réseau, tous de même taille, sans filet (ADR-034, 035).
+      id: 'nw-squares',
+      type: 'fill',
       source: SOURCE,
-      'source-layer': 'networks',
-      filter: ['==', ['get', 'bssid'], o.selected ?? ''],
-      paint: {
-        'circle-radius': 7,
-        'circle-color': 'rgba(0, 0, 0, 0)',
-        'circle-stroke-color': night ? '#ffffff' : '#000000',
-        'circle-stroke-width': 1.5,
-      },
+      'source-layer': 'squares',
+      paint: { 'fill-color': fillColor(o.coloring), 'fill-antialias': false },
+    },
+    // Sélection : cadre de 1 px autour du carré, à 1 px de distance, entre deux filets sombres qui le
+    // détachent des carrés voisins (line-offset négatif = vers l'extérieur du polygone).
+    {
+      id: 'nw-selected-halo',
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'squares',
+      filter: selectedFilter(o.selected),
+      layout: { 'line-join': 'miter' },
+      paint: { 'line-color': night ? '#070b12' : '#ffffff', 'line-width': 3, 'line-offset': -1.5 },
+    },
+    {
+      id: 'nw-selected',
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'squares',
+      filter: selectedFilter(o.selected),
+      layout: { 'line-join': 'miter' },
+      paint: { 'line-color': night ? '#ffffff' : '#000000', 'line-width': 1, 'line-offset': -1.5 },
     },
   ]
 }
@@ -116,8 +138,8 @@ function fullStyle(o: Opts): StyleSpecification {
     ...base,
     sources: {
       ...base.sources,
-      // 256 cellules par tuile de 512 px → pixels de 2 à 4 px à tous les zooms (ADR-023).
-      [SOURCE]: { type: 'vector', tiles: [tilesUrl(o.filter)], minzoom: 0, maxzoom: 20 },
+      // 256 cellules par tuile de 512 px → pixels de 2 à 4 px ; carrés par réseau dès 17 (ADR-023, 034).
+      [SOURCE]: { type: 'vector', tiles: [tilesUrl(o.filter)], minzoom: 0, maxzoom: 21 },
     },
     layers: [
       ...base.layers.slice(0, at),
@@ -129,7 +151,8 @@ function fullStyle(o: Opts): StyleSpecification {
 }
 
 function toPick(f: MapGeoJSONFeature): MapPick | null {
-  if (f.sourceLayer === 'networks') return { kind: 'network', bssid: String(f.properties.bssid) }
+  if (f.sourceLayer === 'networks' || f.sourceLayer === 'squares')
+    return { kind: 'network', bssid: String(f.properties.bssid) }
   if (f.geometry.type !== 'Polygon') return null
   const cell = cellIdFromPolygon(f.geometry.coordinates[0] ?? [])
   return cell ? { kind: 'cell', cell, n: Number(f.properties.n) } : null
@@ -192,16 +215,19 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
     map.on('load', emitMove)
     map.on('moveend', emitMove)
 
-    // Un SSID cliqué ouvre sa fiche ; sinon la cellule sous le curseur.
-    const layers = ['nw-labels', 'nw-cells']
+    // Un SSID cliqué ouvre sa fiche ; sinon le carré ou la cellule sous le point visé, au pixel près
+    // (les carrés se touchent, le centre du curseur montre ce qui sera choisi).
+    const layers = ['nw-labels', 'nw-squares', 'nw-cells']
+    const hitAt = (p: maplibregl.Point) => map.queryRenderedFeatures(p, { layers })[0]
     map.on('mousemove', (e) => {
       latest.current.onCursor({ lat: e.lngLat.lat, lon: e.lngLat.lng })
-      const hit = map.queryRenderedFeatures(e.point, { layers }).length > 0
-      map.getCanvas().style.cursor = hit ? 'pointer' : ''
+      // Lu par le curseur dessiné (ui/cursor/Cursor.tsx) : viseur sur un réseau ou une cellule.
+      if (hitAt(e.point)) map.getCanvas().dataset.cursor = 'hover'
+      else delete map.getCanvas().dataset.cursor
     })
     map.on('mouseout', () => latest.current.onCursor(null))
     map.on('click', (e) => {
-      const f = map.queryRenderedFeatures(e.point, { layers })[0]
+      const f = hitAt(e.point)
       latest.current.onPick(f ? toPick(f) : null)
     })
     return () => {
@@ -226,7 +252,8 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
   useEffect(() => {
     const map = mapRef.current
     if (!map?.getLayer('nw-cells')) return
-    map.setPaintProperty('nw-cells', 'fill-color', fillColor(coloring))
+    for (const id of ['nw-cells', 'nw-squares'])
+      map.setPaintProperty(id, 'fill-color', fillColor(coloring))
   }, [coloring])
 
   useEffect(() => {
@@ -250,8 +277,9 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
 
   useEffect(() => {
     const map = mapRef.current
-    if (map?.getLayer('nw-selected'))
-      map.setFilter('nw-selected', ['==', ['get', 'bssid'], selected ?? ''])
+    if (!map?.getLayer('nw-selected')) return
+    for (const id of ['nw-selected-halo', 'nw-selected'])
+      map.setFilter(id, selectedFilter(selected))
   }, [selected])
 
   return (

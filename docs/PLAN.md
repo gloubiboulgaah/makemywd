@@ -37,6 +37,9 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Styles Nightvision / Standard (OpenFreeMap)
 - [x] Carrés agrégés et individuels, 4 colorations, panneau, fiche réseau, URL
 - [x] Pixels fins à tous les zooms, densité de scans, colorations réseaux / signal / robustesse (ADR-023)
+- [x] Un carré par réseau dès le zoom 17, même taille, case libre la plus proche si la sienne est prise (ADR-034)
+- [x] Carrés par réseau dès le zoom 16 sans filet, sélection carrée (ADR-035)
+- [x] Curseur dessiné animé, logo et favicon (ADR-036)
 - [x] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
 
 ## Phase 4 — Statistiques

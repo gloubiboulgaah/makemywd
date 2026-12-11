@@ -9,7 +9,7 @@ import {
   SEQUENTIAL,
 } from '@makemywd/shared'
 import { Ramp } from './ColoringSelect.tsx'
-import { cellLevel, groundCellSize } from './geo.ts'
+import { cellLevel, groundCellSize, groundSlotSize, SQUARES_ZOOM } from './geo.ts'
 
 type Props = {
   coloring: Coloring
@@ -70,7 +70,10 @@ function Scale({ coloring }: { coloring: Coloring }) {
 /** Légende de la coloration + ligne d'état (zoom, taille réelle des cellules, curseur). */
 export function Legend({ coloring, zoom, lat, cursor, individualZoom }: Props) {
   const individual = zoom >= individualZoom
-  const size = groundCellSize(cellLevel(zoom), lat)
+  const squares = zoom >= SQUARES_ZOOM
+  const size = squares
+    ? groundSlotSize(Math.floor(zoom), lat)
+    : groundCellSize(cellLevel(zoom), lat)
   return (
     <section
       aria-label="Légende"
@@ -93,6 +96,7 @@ export function Legend({ coloring, zoom, lat, cursor, individualZoom }: Props) {
             : size >= 10
               ? `${Math.round(size)} m`
               : `${size.toFixed(1)} m`}
+          {squares && <span className="text-fg-dim"> · un réseau par carré</span>}
         </dd>
         <dt>curseur</dt>
         <dd className="text-fg">

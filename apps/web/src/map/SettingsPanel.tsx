@@ -328,6 +328,11 @@ export function SettingsPanel({
         </p>
         <p>Zoom {meta.individualZoom} et plus : SSID affichés, clic pour la fiche.</p>
         <p>
+          Zoom 16 et plus : un carré par réseau, tous de même taille. Si la case de sa position est
+          déjà prise, le réseau va sur la case libre la plus proche ; chaque zoom de plus divise les
+          cases par deux.
+        </p>
+        <p>
           QoS : qualité de l’estimation de position, de 0 à 7, selon le nombre d’observations, de
           sessions, de jours et la répartition autour du réseau.
         </p>

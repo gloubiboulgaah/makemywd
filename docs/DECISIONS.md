@@ -294,3 +294,59 @@ cumul, total du jour. Zoom sans filtrage (`filterMode: 'none'`) pour garder axes
 sessions. Le lissage devient une moyenne glissante sur N minutes (minutes absentes comptées à zéro). Les
 séries par jour de l'API sont conservées.
 
+
+## ADR-034 — Un carré par réseau à partir du zoom 17
+Contexte : au plus fort zoom, une cellule de niveau 16 (≈ 3 m) regroupait encore plusieurs réseaux, et la
+moitié des réseaux partagent exactement leur position avec un autre (radios d'un même appareil, ADR-030 ;
+fichiers immobiles, ADR-031) : aucune cellule plus fine ne les séparerait. Complète ADR-023 au-delà du
+zoom 16.
+- **Zoom de tuile ≥ 17** : plus de couche `cells`, une couche `squares` (un carré par réseau, mêmes
+  propriétés de coloration : `o`, `d`, `dn`, `r`, `q`, `ch`, `smin`, `savg`) et la couche `networks` en
+  points au centre des carrés (SSID, sélection).
+- **Grille invisible** de 64 × 64 cases de 8 px par tuile (≈ 3,3 m au zoom 17 en France, deux fois plus
+  fine à chaque zoom). Tous les carrés d'un zoom ont la même taille (7 px, filet de 1 px).
+- **Placement** (`place_squares`) : 1er passage, chaque réseau prend la case de sa position si elle est
+  libre (priorité : QoS, puis observations, puis BSSID) ; 2e passage, les autres prennent la case libre
+  dont le centre est le plus proche de leur position (anneaux croissants). Au zoom suivant, les cases
+  rétrécissent et les réseaux se rapprochent de leur position. `dn` = log2(réseaux qui visaient la même
+  case).
+- **Par tuile** : un réseau déplacé reste dans sa tuile (près d'un bord, il part vers l'intérieur) ;
+  les tuiles voisines ne se chevauchent jamais et n'ont rien à se partager. Coordonnées de case sur la
+  grille mondiale : un réseau sur une limite n'appartient qu'à une tuile. Tuile pleine (> 4 096 réseaux)
+  : les derniers ne sont pas dessinés (jamais vu sur des traces réelles à ce zoom).
+- Rejeté : découper une case partagée en sous-carrés plus petits (tailles inégales, illisibles à
+  14 réseaux) ; affiner les cellules sans limite (ne sépare pas les positions identiques).
+- La source MapLibre monte à `maxzoom: 21`. Clic et survol tolèrent 3 px.
+
+## ADR-035 — Carrés par réseau dès le zoom 16, sans filet ; sélection carrée
+Complète ADR-034.
+- **Zoom de tuile 16** : la grille des carrés a 128 cases de 4 px par tuile, la taille des cellules de
+  niveau 16 qu'elle remplace (même échelle à l'écran), mais chaque réseau y a son carré. Au-delà, 64
+  cases de 8 px comme avant. Au zoom 16 comme au 17, une case mesure ≈ 3,3 m au sol en France.
+- **Plus de filet** : le carré remplit sa case, les réseaux voisins forment un bloc continu (comme les
+  cellules). Clic et survol au pixel exact, sans tolérance de 3 px : le centre du curseur montre ce qui
+  sera choisi.
+- **Sélection** : plus de cercle ; un cadre de 1 px à 1 px du carré, entre deux filets sombres
+  (`line-offset` négatif sur la couche `squares` = vers l'extérieur). Lisible sur tout carré voisin.
+- Les cellules agrégées s'arrêtent au zoom 15 ; le zoom individuel (SSID) reste un réglage
+  (`individual_zoom`, 16 par défaut).
+
+## ADR-036 — Curseur dessiné, logo
+- Dessin Pixilart (31 × 31, 8 frames) converti par `scripts/pixil-cursor.mjs` en grilles de caractères
+  (`apps/web/src/ui/cursor/frames.ts`, une lettre par couleur, opacité partielle conservée) et en favicon.
+  Rendu en SVG (`shape-rendering: crispEdges`) : net à toute densité d'écran, rien à agrandir.
+  Couleurs = tokens `--color-cursor-a` (gris, opaque), `--color-cursor-b` (vert, 70 % d'opacité :
+  on voit la carte au travers).
+- Remplace le curseur système partout (souris seulement, `hover: hover` et `pointer: fine`) : une image
+  qui suit la souris, affichée à 2 px CSS par pixel (62 px), point visé au milieu du pixel central (15, 15). Rejeté : curseur CSS `url()` (pas
+  d'animation, changement d'image irrégulier).
+- États : pointer (3), hover (1, élément cliquable ou réseau/cellule sous le point visé, signalé par la
+  carte via `data-cursor`), clic (2, bouton enfoncé sur un hover), maintien (5, bouton enfoncé ailleurs
+  ou glissé de plus de 4 px), saisie (8, champ de texte). Transitions = plus court chemin dans le graphe
+  des frames voisines (3–4, 4–1, 4–6, 6–7, 7–8, 1–6, 4–5, bascules 1–2 et 3–5) : il redonne chaque
+  animation dessinée (3,4,1 ; 3,4,6,7,8 ; 1,6,7,8 ; 5,4,1…) et leurs inverses, et une animation
+  interrompue repart de la frame affichée. 60 ms par frame ; aucune avec `prefers-reduced-motion`.
+- **Seule ombre du site** (exception à « pas d'ombre ») : `--drop-shadow-cursor`, très faible et floue,
+  pour sentir que le curseur flotte au-dessus de la page. Ne pas en faire un précédent.
+- Logo : la frame 7, dans l'en-tête et l'écran de connexion ; favicon : la même sur le fond du site
+  (`--color-bg`).

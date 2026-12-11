@@ -3,6 +3,7 @@ import {
   cellIdFromPolygon,
   cellLevel,
   cellSize,
+  groundSlotSize,
   parseLatLon,
   SOURCE_LEVEL,
   toMercator,
@@ -47,5 +48,12 @@ describe('cellLevel', () => {
     expect(cellLevel(12.6)).toBe(13)
     expect(cellLevel(15)).toBe(16)
     expect(cellLevel(19.2)).toBe(SOURCE_LEVEL)
+  })
+
+  it('case : 128 par tuile au zoom 16, puis 64, deux fois plus fine à chaque zoom', () => {
+    expect(groundSlotSize(16, 0)).toBeCloseTo(40075016.68557849 / 2 ** 16 / 128, 6)
+    expect(groundSlotSize(17, 0)).toBeCloseTo(40075016.68557849 / 2 ** 17 / 64, 6)
+    expect(groundSlotSize(17, 0)).toBeCloseTo(groundSlotSize(16, 0), 9)
+    expect(groundSlotSize(18, 0)).toBeCloseTo(groundSlotSize(17, 0) / 2, 9)
   })
 })
