@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import { api } from '../api.ts'
+import { CursorGlyph } from './cursor/Cursor.tsx'
 
 const NAV = [
   { to: '/', label: 'Accueil' },
@@ -26,7 +27,7 @@ export function Shell() {
           to="/"
           className="flex items-center gap-2 border-r border-line px-3 font-mono text-sm font-medium text-fg"
         >
-          <span aria-hidden className="size-2 bg-accent" />
+          <CursorGlyph frame={7} />
           MakemyWD
         </Link>
         <nav aria-label="Navigation principale" className="flex items-stretch">

@@ -3,6 +3,7 @@ import {
   DataZoomComponent,
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
   ToolboxComponent,
   TooltipComponent,
 } from 'echarts/components'
@@ -20,6 +21,7 @@ echarts.use([
   LegendComponent,
   DataZoomComponent,
   ToolboxComponent,
+  MarkAreaComponent,
   CanvasRenderer,
 ])
 

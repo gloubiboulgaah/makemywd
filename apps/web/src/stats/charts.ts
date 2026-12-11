@@ -15,6 +15,7 @@ import type {
   DataZoomComponentOption,
   GridComponentOption,
   LegendComponentOption,
+  MarkAreaComponentOption,
   ToolboxComponentOption,
   TooltipComponentOption,
 } from 'echarts/components'
@@ -28,20 +29,9 @@ export type ChartOption = ComposeOption<
   | TooltipComponentOption
   | LegendComponentOption
   | DataZoomComponentOption
+  | MarkAreaComponentOption
   | ToolboxComponentOption
 >
-
-/** Moyenne glissante sur les n derniers jours (n ≤ 1 : série inchangée). */
-export function movingAverage(values: readonly number[], n: number): number[] {
-  const w = Math.max(1, Math.floor(n))
-  if (w === 1) return [...values]
-  let sum = 0
-  return values.map((v, i) => {
-    sum += v
-    if (i >= w) sum -= values[i - w] ?? 0
-    return Math.round((sum / Math.min(i + 1, w)) * 100) / 100
-  })
-}
 
 const nf = new Intl.NumberFormat('fr-FR')
 const pct = (part: number, total: number) =>
@@ -50,34 +40,143 @@ const pct = (part: number, total: number) =>
 /** Zoom par sélection de plage (toolbox masquée), molette, double-clic pour revenir (Chart.tsx). */
 const zoomable = {
   toolbox: { show: false, feature: { dataZoom: { yAxisIndex: 'none' as const } } },
-  dataZoom: [{ type: 'inside' as const, zoomOnMouseWheel: true, moveOnMouseMove: false }],
+  // Sans filtrage : en zoomant sur une période sans scan, axes et cumul restent visibles.
+  dataZoom: [
+    {
+      type: 'inside' as const,
+      zoomOnMouseWheel: true,
+      moveOnMouseMove: false,
+      filterMode: 'none' as const,
+    },
+  ],
 }
 
-/** « WiFi Networks Over Time » : barres quotidiennes, total cumulé sur un second axe (SPEC §4.2). */
+/** « AAAA-MM-JJ HH:MM » (heure locale des statistiques) → instant, lu dans le fuseau du navigateur. */
+export const minuteMs = (m: string) => new Date(`${m.replace(' ', 'T')}:00`).getTime()
+
+/** Moyenne glissante sur les n dernières minutes (minutes absentes = 0 ; n ≤ 1 : inchangée). */
+export function movingAverageByMinute(
+  times: readonly number[],
+  values: readonly number[],
+  n: number,
+): number[] {
+  const w = Math.max(1, Math.floor(n))
+  if (w === 1) return [...values]
+  let start = 0
+  let sum = 0
+  return values.map((v, i) => {
+    sum += v
+    const t = times[i] ?? 0
+    while ((times[start] ?? t) <= t - w * 60_000) sum -= values[start++] ?? 0
+    return Math.round((sum / w) * 100) / 100
+  })
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const fmtDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
+const fmtMinute = (m: string) => `${fmtDay(m.slice(0, 10))} ${m.slice(11)}`
+
+/** Bandes de fond, une par jour avec au moins un nouveau réseau, légendées par le total du jour. */
+function dayBands(t: Timeline, label: boolean): MarkAreaComponentOption {
+  return {
+    silent: true,
+    label: { show: label, position: 'insideTop', color: STATS_DAILY_COLOR, fontSize: 11 },
+    data: t.days.flatMap((day, i) => {
+      const n = t.daily[i] ?? 0
+      if (!n) return []
+      const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+      const next = new Date(y, m - 1, d + 1)
+      return [
+        [
+          {
+            name: `${day.slice(8, 10)}/${day.slice(5, 7)} : ${nf.format(n)}`,
+            xAxis: minuteMs(`${day} 00:00`),
+            itemStyle: { color: STATS_DAILY_COLOR, opacity: i % 2 ? 0.06 : 0.11 },
+          },
+          {
+            xAxis: minuteMs(
+              `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())} 00:00`,
+            ),
+          },
+        ],
+      ]
+    }),
+  }
+}
+
+/** Axe du temps : jours au large, heures et minutes en zoomant. */
+const timeAxis = {
+  type: 'time' as const,
+  axisLabel: {
+    hideOverlap: true,
+    formatter: {
+      year: '{yyyy}',
+      month: '{MM}/{yyyy}',
+      day: '{dd}/{MM}',
+      hour: '{HH}:{mm}',
+      minute: '{HH}:{mm}',
+      second: '{HH}:{mm}:{ss}',
+    },
+  },
+}
+
+type AxisParam = { dataIndex: number; seriesIndex: number; marker: string; seriesName: string }
+const row = (marker: string, name: string, value: string) =>
+  `<div style="display:flex;justify-content:space-between;gap:16px"><span>${marker}${name}</span><b>${value}</b></div>`
+
+/**
+ * « WiFi Networks Over Time » à la minute (SPEC §4.2) : nouveaux réseaux par minute (barres), total
+ * cumulé (second axe), journées en bandes de fond légendées par leur total. Le survol donne la minute
+ * exacte ; zoomer (sélection, molette) descend jusqu'à la minute.
+ */
 export function networksOverTime(t: Timeline, smooth: number): ChartOption {
+  const times = t.minutes.map(minuteMs)
+  const bars = movingAverageByMinute(times, t.perMinute, smooth)
+  const dayTotal = new Map(t.days.map((d, i) => [d, t.daily[i] ?? 0]))
   return {
     ...zoomable,
     grid: { left: 52, right: 60, top: 28, bottom: 24 },
-    legend: { top: 0, right: 0, data: ['Nouveaux par jour', 'Total cumulé'] },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'line' } },
-    xAxis: { type: 'category', data: t.days, boundaryGap: true },
+    legend: { top: 0, right: 0, data: ['Nouveaux par minute', 'Total cumulé'] },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'line' },
+      formatter: (raw) => {
+        const params = (Array.isArray(raw) ? raw : [raw]) as unknown as AxisParam[]
+        const i = params[0]?.dataIndex ?? 0
+        const m = t.minutes[i]
+        if (!m) return ''
+        const lines = params.map((p) =>
+          row(
+            p.marker,
+            p.seriesName,
+            nf.format(p.seriesIndex === 0 ? (bars[i] ?? 0) : (t.minuteTotal[i] ?? 0)),
+          ),
+        )
+        const day = dayTotal.get(m.slice(0, 10)) ?? 0
+        return `<div>${fmtMinute(m)}</div>${lines.join('')}${row('', 'Nouveaux ce jour', nf.format(day))}`
+      },
+    },
+    xAxis: timeAxis,
     yAxis: [
       { type: 'value', minInterval: 1 },
       { type: 'value', minInterval: 1, splitLine: { show: false } },
     ],
     series: [
       {
-        name: 'Nouveaux par jour',
+        name: 'Nouveaux par minute',
         type: 'bar',
-        data: movingAverage(t.daily, smooth),
+        data: times.map((x, i) => [x, bars[i] ?? 0]),
         itemStyle: { color: STATS_DAILY_COLOR },
+        barMinWidth: 1,
         barMaxWidth: 6,
+        markArea: dayBands(t, true),
       },
       {
         name: 'Total cumulé',
         type: 'line',
         yAxisIndex: 1,
-        data: t.total,
+        step: 'end',
+        data: times.map((x, i) => [x, t.minuteTotal[i] ?? 0]),
         showSymbol: false,
         lineStyle: { width: 2, color: STATS_TOTAL_COLOR },
         itemStyle: { color: STATS_TOTAL_COLOR },
@@ -86,28 +185,46 @@ export function networksOverTime(t: Timeline, smooth: number): ChartOption {
   }
 }
 
-/** « WiFi Encryption Over Time » : parts (%) du total cumulé, en aires empilées. */
-export function encryptionOverTime(t: Timeline, smooth: number): ChartOption {
+/** « WiFi Encryption Over Time » à la minute : parts (%) du total cumulé, en aires empilées. */
+export function encryptionOverTime(t: Timeline): ChartOption {
   const order: Encryption[] = ['none', 'wep', 'wpa', 'unknown', 'wpa2', 'wpa3']
+  const times = t.minutes.map(minuteMs)
   return {
     ...zoomable,
     grid: { left: 44, right: 16, top: 28, bottom: 24 },
     legend: { top: 0, right: 0, data: ENCRYPTIONS.map((e) => ENCRYPTION_LABELS[e]) },
     tooltip: {
       trigger: 'axis',
-      valueFormatter: (v) => `${Number(v).toLocaleString('fr-FR')} %`,
+      formatter: (raw) => {
+        const params = (Array.isArray(raw) ? raw : [raw]) as unknown as AxisParam[]
+        const i = params[0]?.dataIndex ?? 0
+        const m = t.minutes[i]
+        if (!m) return ''
+        const lines = [...params]
+          .reverse()
+          .map((p) =>
+            row(
+              p.marker,
+              p.seriesName,
+              `${(t.minuteEncryption[order[p.seriesIndex] as Encryption][i] ?? 0).toLocaleString('fr-FR')} %`,
+            ),
+          )
+        return `<div>${fmtMinute(m)} · ${nf.format(t.minuteTotal[i] ?? 0)} réseaux</div>${lines.join('')}`
+      },
     },
-    xAxis: { type: 'category', data: t.days, boundaryGap: false },
+    xAxis: timeAxis,
     yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value} %' } },
-    series: order.map((e) => ({
+    series: order.map((e, k) => ({
       name: ENCRYPTION_LABELS[e],
       type: 'line',
       stack: 'enc',
-      data: movingAverage(t.encryption[e], smooth),
+      step: 'end',
+      data: times.map((x, i) => [x, t.minuteEncryption[e][i] ?? 0]),
       showSymbol: false,
       lineStyle: { width: 1.5, color: ENCRYPTION_COLORS[e] },
       itemStyle: { color: ENCRYPTION_COLORS[e] },
       areaStyle: { color: ENCRYPTION_COLORS[e], opacity: 0.28 },
+      ...(k === 0 ? { markArea: dayBands(t, false) } : {}),
     })),
   }
 }

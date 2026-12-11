@@ -171,6 +171,8 @@ export async function importFile(pool: pg.Pool, fileId: number, opts: ImportOpti
     }
 
     const recalcStart = Date.now()
+    // Points GPS douteux (sauts, incohérence avec les réseaux repères) : ADR-032.
+    await client.query('SELECT check_gps($1)', [fileId])
     const bssids = await client.query<{ bssid: string }>('SELECT DISTINCT bssid FROM staging')
     const counts = await recalc(
       client,
@@ -287,6 +289,7 @@ export async function recalcFile(pool: pg.Pool, fileId: number, recalcBatch = 50
   try {
     const started = Date.now()
     await client.query('BEGIN')
+    await client.query('SELECT check_gps($1)', [fileId])
     await recalc(client, await fileBssids(client, fileId), recalcBatch)
     await client.query('UPDATE source_file SET recalc_ms = $2 WHERE id = $1', [
       fileId,

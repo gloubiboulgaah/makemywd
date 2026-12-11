@@ -11,6 +11,16 @@ export const toMercator = (lon: number, lat: number) => ({
 /** Niveau source des cellules (≈ 3 m en France) : au-delà, elles grossissent avec le zoom (ADR-023). */
 export const SOURCE_LEVEL = 16
 
+/** Zoom à partir duquel chaque réseau a son carré (ADR-034, 035). */
+export const SQUARES_ZOOM = 16
+
+/**
+ * Côté réel au sol (m) d'une case de la grille des carrés : au zoom 16, 4 px (128 par tuile, la taille
+ * d'une cellule de niveau 16) ; au-delà, 8 px (64 par tuile), deux fois plus fine à chaque zoom.
+ */
+export const groundSlotSize = (z: number, lat: number) =>
+  groundCellSize(Math.max(z - 1, SOURCE_LEVEL), lat)
+
 /** Niveau des cellules affichées à ce zoom (256 par tuile : niveau = zoom de tuile + 1). */
 export const cellLevel = (zoom: number) => Math.min(Math.floor(zoom) + 1, SOURCE_LEVEL)
 

@@ -189,17 +189,95 @@ describe('networks_tile', () => {
       dlon: i * 0.0002,
     }))
     await addNetworks(near)
-    const layers = await tileAt(16)
-    expect(total(layers.cells)).toBe(3)
-    // Au-delà du niveau source 16, les cellules grossissent : 32 unités à la tuile 16.
-    for (const f of layers.cells ?? []) expect(f.bbox[2] - f.bbox[0]).toBe(32)
-    const nets = layers.networks ?? []
-    expect(nets.map((f) => f.props.bssid).sort()).toEqual(near.map((n) => n.bssid))
-    for (const f of nets) {
-      expect(f.bbox[2] - f.bbox[0]).toBe(0)
-      expect(f.props).toMatchObject({ t: 'wifi', ssid: expect.any(String), o: 1 })
-    }
     expect((await tileAt(15)).networks).toBeUndefined()
+    // Zoom individuel abaissé à 15 (réglage), sous le zoom des carrés : cellules et points.
+    await pool.query(`UPDATE app_setting SET value = '15' WHERE key = 'individual_zoom'`)
+    try {
+      const layers = await tileAt(15)
+      expect(total(layers.cells)).toBe(3)
+      for (const f of layers.cells ?? []) expect(f.bbox[2] - f.bbox[0]).toBe(16)
+      const nets = layers.networks ?? []
+      expect(nets.map((f) => f.props.bssid).sort()).toEqual(near.map((n) => n.bssid))
+      for (const f of nets) {
+        expect(f.bbox[2] - f.bbox[0]).toBe(0)
+        expect(f.props).toMatchObject({ t: 'wifi', ssid: expect.any(String), o: 1 })
+      }
+    } finally {
+      await pool.query(`UPDATE app_setting SET value = '16' WHERE key = 'individual_zoom'`)
+    }
+  })
+
+  it('place_squares : sa case si elle est libre, sinon la case libre la plus proche', async () => {
+    const place = async (fx: number[], fy: number[], size: number) =>
+      (
+        await pool.query<{ r: (number | null)[] }>('SELECT place_squares($1, $2, $3) AS r', [
+          fx,
+          fy,
+          size,
+        ])
+      ).rows[0]?.r
+    expect(await place([0.5], [0.5], 4)).toEqual([0])
+    // Deux réseaux voulant la case 5 : le second va sur la voisine la plus proche de sa position (est).
+    expect(await place([1.5, 1.9], [1.5, 1.5], 4)).toEqual([5, 6])
+    // Le premier passage donne d'abord à chacun sa propre case : le déplacé ne la vole pas.
+    expect(await place([1.5, 1.9, 2.5], [1.5, 1.5, 1.5], 4)).toEqual([5, 1, 6])
+    // Jamais hors de la grille ; grille pleine → NULL.
+    expect(await place([0.2, 0.2], [0.5, 0.5], 2)).toEqual([0, 2])
+    expect(await place([0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5], 2)).toEqual([
+      0,
+      1,
+      2,
+      3,
+      null,
+    ])
+    expect(await place([], [], 4)).toEqual([])
+  })
+
+  it('zoom 16 et plus : un carré par réseau, tous de même taille, déplacés sur la case libre voisine', async () => {
+    // 5 radios d'un même appareil (même position) et un réseau voisin à ≈ 4 m.
+    const stack = [0, 1, 2, 3, 4].map((i) => ({ bssid: `aa:00:00:00:05:0${i}`, ssid: `Box ${i}` }))
+    const alone = { bssid: 'aa:00:00:00:05:10', ssid: 'Seul', dlon: 0.00005, sec: 3, channel: 6 }
+    await addNetworks([...stack, alone])
+    for (const z of [16, 17, 20]) {
+      const layers = await tileAt(z)
+      expect(layers.cells).toBeUndefined()
+      // Case de 4 px (32 unités) au zoom 16, la taille des cellules de niveau 16 ; 8 px (64) au-delà.
+      const slot = z === 16 ? 32 : 64
+      const squares = layers.squares ?? []
+      expect(squares.map((f) => f.props.bssid).sort()).toEqual(
+        [...stack, alone].map((n) => n.bssid).sort(),
+      )
+      // Le carré remplit sa case, alignée sur la tuile : pas de filet entre voisins.
+      for (const f of squares) {
+        expect(f.bbox[2] - f.bbox[0]).toBe(slot)
+        expect(f.bbox[3] - f.bbox[1]).toBe(slot)
+        expect(f.bbox[0] % slot).toBe(0)
+        expect(f.bbox[1] % slot).toBe(0)
+      }
+      const boxes = squares.map((f) => f.bbox)
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1))
+          expect(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]).toBe(true)
+      // Les 5 superposés : un sur sa case, les 4 autres sur les cases voisines (anneau 1).
+      const cell = (f: Feature) => [Math.floor(f.bbox[0] / slot), Math.floor(f.bbox[1] / slot)]
+      const st = squares.filter((f) => f.props.bssid !== alone.bssid).map(cell)
+      const cx = st.map((c) => c[0] ?? 0)
+      const cy = st.map((c) => c[1] ?? 0)
+      expect(Math.max(...cx) - Math.min(...cx)).toBeLessThanOrEqual(2)
+      expect(Math.max(...cy) - Math.min(...cy)).toBeLessThanOrEqual(2)
+      // Propriétés de coloration ; dn = log2(réseaux qui visaient la même case).
+      const one = squares.find((f) => f.props.bssid === alone.bssid)
+      expect(one?.props).toMatchObject({ o: 1, d: -2, dn: 0, r: -70, ch: 6, smin: 3, savg: 3 })
+      expect(squares.find((f) => f.props.bssid === stack[0]?.bssid)?.props.dn).toBeCloseTo(2.32, 2)
+      // Un point par réseau au centre de son carré, pour le SSID et la sélection.
+      const pts = layers.networks ?? []
+      expect(pts).toHaveLength(6)
+      for (const p of pts) {
+        const sq = squares.find((f) => f.props.bssid === p.props.bssid)?.bbox ?? [0, 0, 0, 0]
+        expect(p.bbox[0]).toBe((sq[0] + sq[2]) / 2)
+        expect(p.bbox[1]).toBe((sq[1] + sq[3]) / 2)
+      }
+    }
   })
 
   it('densité = nombre de scans : 4 scans valent 0, chaque quadruplement +2', async () => {
@@ -209,8 +287,7 @@ describe('networks_tile', () => {
     const cells = (await tileAt(15)).cells ?? []
     expect(cells).toHaveLength(1)
     expect(cells[0]?.props).toMatchObject({ n: 1, o: 16, d: 2, dn: 0 })
-    // Au-delà du niveau source, l'échelle ne monte plus ; en dessous, un point de moins par niveau.
-    expect((await tileAt(20)).cells?.[0]?.props.d).toBe(2)
+    // En dessous du niveau source, un point de moins par niveau.
     expect((await tileAt(12)).cells?.[0]?.props.d).toBe(-1)
   })
 

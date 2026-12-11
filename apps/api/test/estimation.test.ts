@@ -96,15 +96,16 @@ describe('estimation de position', () => {
     const a = at(0, 0)
     const b = at(100, 90)
     const c = at(100, 270)
-    await observe('aa:00:00:00:00:02', [
+    await observe('aa:00:00:00:02:02', [
       { ...a, rssi: -20 },
       { ...b, rssi: -120 },
       { ...c, rssi: -100 },
     ])
-    await recalc('aa:00:00:00:00:02')
-    const n = await network('aa:00:00:00:00:02')
+    await recalc('aa:00:00:00:02:02')
+    const n = await network('aa:00:00:00:02:02')
     const expectedLon = (6400 * a.lon + b.lon + c.lon) / 6402
-    expect(n.lon).toBeCloseTo(expectedLon, 9)
+    // À quelques millimètres près : l'affinage par le signal (ADR-029) repasse par une projection locale.
+    expect(n.lon).toBeCloseTo(expectedLon, 6)
     expect(distM(n, a)).toBeLessThan(0.1)
   })
 
@@ -220,14 +221,15 @@ describe('estimation de position', () => {
   })
 
   it('recalcul incrémental : seuls les réseaux demandés sont touchés', async () => {
-    await observe('aa:00:00:00:00:10', [{ ...at(0, 0) }])
-    await observe('aa:00:00:00:00:11', [{ ...at(0, 0) }])
-    await recalc('aa:00:00:00:00:10', 'aa:00:00:00:00:11')
-    const before = (await network('aa:00:00:00:00:11')).updated_at
-    await observe('aa:00:00:00:00:10', [{ ...at(20, 0), minute: 30 }])
-    expect(await recalc('aa:00:00:00:00:10')).toEqual({ inserted: 0, updated: 1, deleted: 0 })
-    expect((await network('aa:00:00:00:00:11')).updated_at).toEqual(before)
-    expect((await network('aa:00:00:00:00:10')).obs_count).toBe(2)
+    // Préfixes distincts : des radios sœurs (même appareil) seraient recalculées ensemble.
+    await observe('aa:00:00:00:10:10', [{ ...at(0, 0) }])
+    await observe('aa:00:00:00:11:11', [{ ...at(0, 0) }])
+    await recalc('aa:00:00:00:10:10', 'aa:00:00:00:11:11')
+    const before = (await network('aa:00:00:00:11:11')).updated_at
+    await observe('aa:00:00:00:10:10', [{ ...at(20, 0), minute: 30 }])
+    expect(await recalc('aa:00:00:00:10:10')).toEqual({ inserted: 0, updated: 1, deleted: 0 })
+    expect((await network('aa:00:00:00:11:11')).updated_at).toEqual(before)
+    expect((await network('aa:00:00:00:10:10')).obs_count).toBe(2)
   })
 
   it('supprime le réseau quand il n’a plus d’observation', async () => {

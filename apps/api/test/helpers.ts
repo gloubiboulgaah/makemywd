@@ -22,6 +22,8 @@ export async function createTestApp(opts: { jobs?: boolean } = {}) {
     TRUST_PROXY: 'true',
     UPLOAD_DIR: mkdtempSync(join(tmpdir(), 'mwd-test-')),
     IMPORT_CONCURRENCY: '1',
+    // Aucun appel réseau pendant les tests.
+    BUILDINGS_FETCH: 'false',
   })
   const { pool, db } = createDb(url)
   // Remise à zéro AVANT de démarrer le worker : un job laissé par un run précédent

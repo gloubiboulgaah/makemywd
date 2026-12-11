@@ -53,6 +53,9 @@ export type ImportFile = {
   rowsPerSec: number | null
   uploadedAt: string
   finishedAt: string | null
+  /** Position fixe : fichier enregistré immobile à cet endroit (ADR-031). */
+  fixedLat: number | null
+  fixedLon: number | null
 }
 
 /** Événement de progression poussé en SSE (et via NOTIFY côté serveur). */
@@ -67,3 +70,17 @@ export type ImportEvent = Pick<
   | 'rowsPerSec'
   | 'error'
 > & { deleted?: boolean }
+
+/** Position fixe d'un fichier enregistré immobile (ADR-031) ; `null` la retire. */
+export const fixedPositionSchema = z
+  .object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
+  .nullable()
+export type FixedPosition = z.infer<typeof fixedPositionSchema>
+
+/** Lit « lat, lon » (copié de la légende de la carte) ; `null` si illisible ou hors bornes. */
+export function parseLatLon(text: string): { lat: number; lon: number } | null {
+  const m = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/)
+  if (!m) return null
+  const r = fixedPositionSchema.safeParse({ lat: Number(m[1]), lon: Number(m[2]) })
+  return r.success ? r.data : null
+}

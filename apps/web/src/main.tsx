@@ -3,6 +3,7 @@ import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { queryClient, router } from './router.tsx'
+import { Cursor } from './ui/cursor/Cursor.tsx'
 import './theme.css'
 
 const root = document.getElementById('root')
@@ -13,5 +14,6 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>
+    <Cursor />
   </StrictMode>,
 )

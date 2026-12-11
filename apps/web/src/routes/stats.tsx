@@ -111,11 +111,13 @@ function GeneralTab() {
               title="Chiffrement Wi-Fi dans le temps"
               timeline={t}
               build={encryptionOverTime}
+              smoothing={false}
             />
             <p className="text-xs text-fg-dim">
-              Survolez pour lire les valeurs. Sélectionnez une plage pour zoomer, double-cliquez
-              pour revenir. Le lissage fait une moyenne glissante sur N jours. Les jours sont ceux
-              de la première observation de chaque réseau.
+              Survolez pour lire la minute exacte ; les bandes de fond regroupent chaque jour avec
+              son total. Sélectionnez une plage ou utilisez la molette pour zoomer jusqu’à la
+              minute, double-cliquez pour revenir. Le lissage fait une moyenne glissante sur N
+              minutes. Un réseau compte à la minute de sa première observation.
             </p>
           </div>
         )}

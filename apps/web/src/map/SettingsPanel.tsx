@@ -16,7 +16,7 @@ export type Filters = Pick<
   MapState,
   'ssid' | 'bssid' | 'from' | 'to' | 'types' | 'freenet' | 'commercial'
 >
-export type Display = { coloring: Coloring; view: MapView; labels: boolean }
+export type Display = { coloring: Coloring; view: MapView; labels: boolean; roads: boolean }
 
 type Props = {
   meta: MapMeta
@@ -283,6 +283,9 @@ export function SettingsPanel({
         <Check checked={!display.labels} onChange={(v) => onDisplay({ labels: !v })}>
           Masquer les SSID
         </Check>
+        <Check checked={!display.roads} onChange={(v) => onDisplay({ roads: !v })}>
+          Masquer les routes
+        </Check>
         <fieldset className="flex items-center gap-3">
           <legend className="sr-only">Fond de carte</legend>
           <span aria-hidden className="text-sm">
@@ -324,6 +327,11 @@ export function SettingsPanel({
           jusqu’au réseau seul. Densité : nombre de scans, du violet (peu) au jaune (beaucoup).
         </p>
         <p>Zoom {meta.individualZoom} et plus : SSID affichés, clic pour la fiche.</p>
+        <p>
+          Zoom 16 et plus : un carré par réseau, tous de même taille. Si la case de sa position est
+          déjà prise, le réseau va sur la case libre la plus proche ; chaque zoom de plus divise les
+          cases par deux.
+        </p>
         <p>
           QoS : qualité de l’estimation de position, de 0 à 7, selon le nombre d’observations, de
           sessions, de jours et la répartition autour du réseau.

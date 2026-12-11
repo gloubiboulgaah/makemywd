@@ -142,9 +142,14 @@ function NetworkCard({ bssid, onBack }: { bssid: string; onBack?: () => void }) 
           <span className="num">{fmtDate(n.lastSeen)}</span>
         </Row>
         <Row k="Position">
-          <span className="num">
+          <span className="num block">
             {n.lat.toFixed(5)}, {n.lon.toFixed(5)}
           </span>
+          {n.geoSigma !== null && (
+            <span className="num block text-xs text-fg-dim">
+              estimée par le signal, ±{Math.max(1, Math.round(n.geoSigma))} m
+            </span>
+          )}
         </Row>
         {(n.commune || n.department) && (
           <Row k="Lieu">{[n.commune, n.department].filter(Boolean).join(', ')}</Row>

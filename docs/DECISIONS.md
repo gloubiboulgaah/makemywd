@@ -153,3 +153,200 @@ Contexte : sur WiGLE, les pixels restent petits et nombreux à tous les zooms et
 - Carte (2/3) : même `MapCanvas` que `/map`, avec les préférences enregistrées et la légende, sans panneau ;
   « Ouvrir en plein écran » transmet la caméra courante. MapLibre et ECharts restent chargés à la demande.
 - Les briques de `/stats` (anneaux, séries, panneaux) sont partagées dans `stats/ui.tsx`.
+
+## ADR-026 — Position affinée par la force du signal (remplacé par ADR-028)
+- Constat : le barycentre pondéré reste dans l'enveloppe des points d'observation, donc un réseau vu depuis
+  une trace GPS est toujours placé sur la trace.
+- `refine_positions` (migration 0008, appelée par `recalc_networks` après l'estimation) cherche, autour du
+  barycentre de la meilleure grappe, la position qui minimise la variance pondérée de `rssi + 10·n·log10(d)`
+  (affaiblissement log-distance ; la puissance d'émission P0 est inconnue donc éliminée). Candidats : barycentre
+  + 7 anneaux (10 à 150 m) × 16 directions ; pénalité `lambda`·(écart/50 m)² pour rester près de la trace à score égal.
+- Garde-fous : wifi/ble/bt uniquement (pas les cellules) ; au moins 4 observations ; écart-type latéral de la trace
+  ≥ 10 m. Sur une trace rectiligne le côté est indéterminé (symétrie miroir) : le barycentre est conservé.
+- Réglages dans `app_setting.trilateration` (`min_obs`, `exponent` = 3, `lambda`, `min_spread_m`, `max_offset_m`).
+- Test : trace en L, point d'accès à 48 m du barycentre → erreur 13 m au lieu de 48 m.
+- Limite : un réseau vu une ou deux fois reste au point GPS ; il faut plusieurs passes de directions différentes.
+  Après la mise à jour : `pnpm mwd recalc` pour réestimer l'existant.
+
+## ADR-027 — Routes du fond masquables
+- Option `roads` (défaut vrai) dans l'état de carte (URL, « Set default ») : masque lignes, lueur, bordures et noms
+  de rues du fond ; les voies ferrées restent. Bascule par visibilité des couches, sans recharger le style.
+
+## ADR-028 — Position : moyenne a posteriori, et recalcul de l'existant (remplacé par ADR-029)
+Contexte : les réseaux apparaissaient tous sur la trace GPS. Trois causes cumulées :
+1. la migration 0008 n'a jamais recalculé les réseaux existants (contrairement aux migrations 0003 à 0006) :
+   `refine_positions` n'avait tourné sur aucun réseau importé avant elle ;
+2. même recalculé, l'ancien garde-fou `min_spread_m = 10` excluait 907 des 966 réseaux à ≥ 4 observations
+   (un virage de 18 m sur 140 m a un écart latéral de 6 m, indiscernable du bruit GPS d'une ligne droite) ;
+3. la recherche par anneaux (10, 20, 35, 50, 75, 100, 150 m × 16 directions) laissait des trous de 30 m,
+   et le poids `(rssi + 100)²` dans les résidus donnait tout le poids aux mesures fortes, ce qui choisissait
+   un bord de route arbitraire quand la géométrie était symétrique.
+
+Décision : remplacer le minimum de variance par une **moyenne a posteriori** sur une grille de positions
+autour du barycentre (vraisemblance profilée sur P0, bruit `sigma_db = 6`, prior de proximité `prior_m = 30`
+par rapport à l'observation la plus proche), puis passe fine de 2,5 m. Paramètres dans `app_setting.trilateration`.
+Sur une trace rectiligne les deux côtés sont symétriques : la moyenne reste sur la trace (aucun côté inventé).
+Sur un virage, un carrefour ou deux passes, la vraisemblance tranche et la moyenne sort de la trace.
+`network.geo_sigma` stocke la dispersion a posteriori (m, 1 σ, ambiguïté de côté comprise) et la fiche l'affiche.
+`min_obs = 4` (à 3 observations, le modèle peut s'ajuster exactement : dispersion artificiellement nulle).
+Enfin, la migration 0009 recalcule **tous** les réseaux, comme les migrations de phase 2/3.
+
+Conséquences mesurées sur les données de dev (2 fichiers, 14 097 observations, 3 950 réseaux) : 966 réseaux
+affinés (24 %), déplacement médian 7 m, p90 20 m, p99 53 m ; 646 bougent de plus de 5 m. Les traces
+rectilignes restent sur la route, les carrefours en sortent. Sans vérité terrain, la précision absolue reste
+limitée par le multipath et la puissance d'émission inconnue : c'est une estimation, pas un relevé.
+Après un changement d'algorithme : `pnpm mwd recalc`.
+
+## ADR-029 — Position : puissance calibrée et a priori bâtiments
+Contexte : malgré l'ADR-028, les points d'accès restaient sur la trace. 75 % des réseaux ont moins de 4
+observations et n'étaient pas estimés ; sur une rue droite, le signal ne dit pas de quel côté est l'AP
+(une trace et son reflet donnent les mêmes mesures). WiGLE utilise une moyenne GPS pondérée par RSSI² et
+reste aussi sur la trace. Cause côté capture : GhostESP (v2.2) n'écrit une ligne que si le RSSI change de
+plus de 3 dB depuis la dernière écrite, et balaie ~38 canaux × 125 ms (~5 s par balayage).
+
+Décision (migrations 0010 et 0011) :
+- **Puissance à 1 m (P0) en a priori gaussien** au lieu d'être éliminée : vraisemblance marginale
+  `−n·Var(r)/(2σ²) − (moy(r) − μ)²/(2(τ² + σ²/n))`. Calibré sur nos réseaux bien observés (≥ 10 obs) :
+  Wi-Fi μ = −42 dBm, τ = 11 dB, σ ≈ 6,5 dB (2,4 et 5 GHz comparables). Le Wi-Fi est estimé **dès
+  1 observation** (anneau de distance probable) ; BLE/BT gardent 4 observations minimum (P0 très variable).
+- **A priori bâtiments** : emprises de la couche `building` des tuiles OpenFreeMap z14 (même fournisseur
+  que le fond, aucun nouveau tiers). Tuiles couvrant les réseaux ± 160 m, lues une fois (`building_tile`),
+  multipolygones éclatés (une tuile fusionne des milliers de bâtiments). Poids
+  `0,05 + 0,95·exp(−(d/8 m)²/2)`. Lecture automatique après chaque import (`BUILDINGS_FETCH`, défaut
+  vrai, un échec réseau n'invalide pas l'import) ou `pnpm data:buildings` (`-- --all` : recalcule aussi
+  les tuiles déjà lues).
+- Grille uniforme de 10 m sur 125 m (aires égales). Sans bâtiment autour : moyenne a posteriori (une rue
+  droite ne s'invente pas de côté). Avec bâtiments : **mode a posteriori** affiné en moyenne locale sur une
+  grille de 2,5 m, donc l'AP est placé dans le bâtiment le plus probable. `geo_sigma` est mesuré autour de
+  l'estimation sur toute la grille : il inclut l'ambiguïté de côté. La fiche affiche « estimée par le
+  signal, ±X m ».
+- Performance : candidats en points indexés, distance par recherche latérale GiST, tables temporaires
+  analysées et en `fillfactor` 50 (la 0010 faisait 2,8 ms par candidat sur des multipolygones géants).
+- Mesures sur les données de dev (3 950 réseaux, 6 tuiles, 27 783 bâtiments) : tous les réseaux Wi-Fi sont
+  estimés (24 % avant) ; distance médiane à la trace 21 à 28 m (5 m avant), 95 % placés dans un
+  bâtiment ; `geo_sigma` médian ~55 m (ambiguïté de côté comprise). Recalcul complet : ~2 min
+  (~30 ms par réseau entouré de bâtiments). Précision absolue non mesurable sans vérité terrain.
+- Améliorer la capture reste le levier principal : canaux restreints (`hop 1,6,11,36,40,44,48,100`),
+  second ESP32 en GhostLink (2,4/5 GHz séparés), passages par plusieurs rues.
+
+## ADR-030 — Position : radios d'un même appareil et précision GPS
+Contexte : une box émet sur 2,4 et 5 GHz avec des BSSID voisins (seul le dernier chiffre change). Estimées
+séparément, les deux radios d'un même appareil se retrouvaient à 23 à 70 m l'une de l'autre, avec un
+`geo_sigma` de 11 à 17 m qui affichait une fausse confiance.
+
+Décision (migration 0012) :
+- **Radios sœurs** : réseaux Wi-Fi de même préfixe sur 16 caractères (`aa:bb:cc:dd:ee:f`), à moins de
+  `colocate_m` (150 m) de la radio la plus observée du groupe. Position commune estimée conjointement
+  (chaque radio garde sa propre puissance à 1 m : 2,4 et 5 GHz n'émettent pas pareil) ; recalculer une
+  radio recalcule ses sœurs (`colocated_bssids`). Les ambiguïtés se croisent : une radio vue d'une rue et
+  sa sœur vue d'une autre désignent ensemble un seul point.
+- **Précision GPS intégrée** : la position réelle d'une mesure suit N(point GPS, a²), a = précision
+  déclarée × 1,5 (`gps_acc_factor`, `gps_acc_default` 5 m si absente). Distance effective `√(d² + a²)` et
+  variance `σ² + (10n/ln10)²·a²/(d² + 2,44a²)`. Un signal fort mesuré avec un GPS imprécis pèse moins.
+- Limite constatée : cette pondération ne corrige pas un GPS **biaisé** (voir ADR-031). Tests : deux rues
+  croisées → position commune à moins de 15 m ; préfixes différents ou sœurs à plus de 150 m → séparés.
+
+## ADR-031 — Position fixe d'un fichier enregistré immobile
+Contexte : la Freebox de l'utilisateur restait à 60–100 m de chez lui. Toutes ses mesures viennent de deux
+sessions enregistrées à domicile, immobile en intérieur : le GPS annonçait 12 à 23 m de précision mais
+s'est trouvé à 70–150 m du logement toute la session, et la box, captée à −31 dBm, n'a jamais été mesurée
+à moins de 70 m d'après lui. Aucun modèle de signal ne corrige un GPS biaisé. Une détection automatique de
+l'immobilité (réseau fort dont les positions s'étalent alors que les réseaux visibles ne changent pas) a
+été essayée puis abandonnée : GhostESP ne journalise un réseau que si son signal varie de plus de 3 dB,
+il ne reste que 3 mesures fortes en 7 minutes sur une des deux sessions.
+
+Décision (migration 0013) : l'utilisateur indique la **position fixe** d'un fichier enregistré immobile
+(journal d'import → « Position fixe », saisie « lat, lon » recopiée de la légende de la carte).
+`source_file.fixed_lat/fixed_lon` ; à l'estimation, les mesures de ce fichier sont replacées à cette
+position avec une précision `fixed_acc_m` (10 m), le point GPS d'origine est conservé (réversible).
+Enregistrer ou retirer la position recalcule les réseaux du fichier (`PUT /api/imports/:id/fixed-position`,
+corps `{lat, lon}` ou `null`). Simulation sur les données de dev (annulée) : les 4 BSSID de la box passent
+de 59–69 m à moins de 5 m du logement, les 99 réseaux captés depuis le logement se déplacent de 77 m en
+médiane (le biais du GPS).
+
+## ADR-032 — Vérifications simples du GPS
+Contexte : un GPS peut sauter ou dériver ; un réseau capté fort donne pourtant une borne sûre sur la
+distance (« capté à −45 dBm, il ne peut pas être à 75 m »). Plutôt qu'un SLAM complet (estimation
+conjointe des positions de scan et des réseaux, propagation de confiance), deux contrôles simples, faits
+avant le recalcul d'un fichier (`check_gps`, migration 0014) :
+- **Saut** : un point GPS à plus de max(40 m, 3 × précision) de la médiane des positions du fichier sur
+  ±20 s.
+- **Repère** : réseau Wi-Fi bien placé (`geo_sigma` ≤ 30 m, vu sur ≥ 2 sessions) capté à ≥ −55 dBm dans
+  les ±15 s. Avec une puissance à 1 m d'au plus −20 dBm, la portée maximale est `10^((−20 − rssi)/30)`
+  (7 m à −45 dBm). Si le point GPS est plus loin que portée + dispersion du repère + 25 m, il est douteux.
+Les points douteux (`observation.gps_err`, écart estimé) sont **écartés** de l'estimation par le signal
+(les pondérer par leur écart biaisait : le modèle `√(d² + a²)` les place tous à ~a mètres), sauf si une
+radio n'a que des points douteux. L'origine de la recherche devient le barycentre des mesures pondéré par
+le signal et la précision GPS (les points douteux ne l'attirent plus). La dispersion `geo_sigma` est
+bornée par la meilleure précision de position des mesures : 143 mesures au même endroit donnaient
+±0,3 m (la vraisemblance les compte comme indépendantes).
+Données de dev : 1,2 % des points du trajet en voiture écartés ; les deux sessions à domicile sont
+presque entièrement signalées. Limite assumée : un réseau vu uniquement depuis des points douteux garde
+une position incertaine (sa dispersion le dit) ; la position fixe (ADR-031) reste la correction.
+Seuils dans `app_setting.trilateration` (`jump_*`, `anchor_*`).
+
+## ADR-033 — Séries temporelles à la minute
+Les sessions de scan durent de quelques minutes à une demi-heure : la série par jour ne montrait que
+quelques barres. Les deux graphes temporels (statistiques et accueil) passent sur un axe du temps à la
+minute (`Timeline.minutes`, minutes avec au moins un nouveau réseau, heure locale `STATS_TZ`) ; les jours
+restent visibles en bandes de fond légendées par leur total. Infobulle : minute, nouveaux de la minute,
+cumul, total du jour. Zoom sans filtrage (`filterMode: 'none'`) pour garder axes et cumul hors des
+sessions. Le lissage devient une moyenne glissante sur N minutes (minutes absentes comptées à zéro). Les
+séries par jour de l'API sont conservées.
+
+
+## ADR-034 — Un carré par réseau à partir du zoom 17
+Contexte : au plus fort zoom, une cellule de niveau 16 (≈ 3 m) regroupait encore plusieurs réseaux, et la
+moitié des réseaux partagent exactement leur position avec un autre (radios d'un même appareil, ADR-030 ;
+fichiers immobiles, ADR-031) : aucune cellule plus fine ne les séparerait. Complète ADR-023 au-delà du
+zoom 16.
+- **Zoom de tuile ≥ 17** : plus de couche `cells`, une couche `squares` (un carré par réseau, mêmes
+  propriétés de coloration : `o`, `d`, `dn`, `r`, `q`, `ch`, `smin`, `savg`) et la couche `networks` en
+  points au centre des carrés (SSID, sélection).
+- **Grille invisible** de 64 × 64 cases de 8 px par tuile (≈ 3,3 m au zoom 17 en France, deux fois plus
+  fine à chaque zoom). Tous les carrés d'un zoom ont la même taille (7 px, filet de 1 px).
+- **Placement** (`place_squares`) : 1er passage, chaque réseau prend la case de sa position si elle est
+  libre (priorité : QoS, puis observations, puis BSSID) ; 2e passage, les autres prennent la case libre
+  dont le centre est le plus proche de leur position (anneaux croissants). Au zoom suivant, les cases
+  rétrécissent et les réseaux se rapprochent de leur position. `dn` = log2(réseaux qui visaient la même
+  case).
+- **Par tuile** : un réseau déplacé reste dans sa tuile (près d'un bord, il part vers l'intérieur) ;
+  les tuiles voisines ne se chevauchent jamais et n'ont rien à se partager. Coordonnées de case sur la
+  grille mondiale : un réseau sur une limite n'appartient qu'à une tuile. Tuile pleine (> 4 096 réseaux)
+  : les derniers ne sont pas dessinés (jamais vu sur des traces réelles à ce zoom).
+- Rejeté : découper une case partagée en sous-carrés plus petits (tailles inégales, illisibles à
+  14 réseaux) ; affiner les cellules sans limite (ne sépare pas les positions identiques).
+- La source MapLibre monte à `maxzoom: 21`. Clic et survol tolèrent 3 px.
+
+## ADR-035 — Carrés par réseau dès le zoom 16, sans filet ; sélection carrée
+Complète ADR-034.
+- **Zoom de tuile 16** : la grille des carrés a 128 cases de 4 px par tuile, la taille des cellules de
+  niveau 16 qu'elle remplace (même échelle à l'écran), mais chaque réseau y a son carré. Au-delà, 64
+  cases de 8 px comme avant. Au zoom 16 comme au 17, une case mesure ≈ 3,3 m au sol en France.
+- **Plus de filet** : le carré remplit sa case, les réseaux voisins forment un bloc continu (comme les
+  cellules). Clic et survol au pixel exact, sans tolérance de 3 px : le centre du curseur montre ce qui
+  sera choisi.
+- **Sélection** : plus de cercle ; un cadre de 1 px à 1 px du carré, entre deux filets sombres
+  (`line-offset` négatif sur la couche `squares` = vers l'extérieur). Lisible sur tout carré voisin.
+- Les cellules agrégées s'arrêtent au zoom 15 ; le zoom individuel (SSID) reste un réglage
+  (`individual_zoom`, 16 par défaut).
+
+## ADR-036 — Curseur dessiné, logo
+- Dessin Pixilart (31 × 31, 8 frames) converti par `scripts/pixil-cursor.mjs` en grilles de caractères
+  (`apps/web/src/ui/cursor/frames.ts`, une lettre par couleur, opacité partielle conservée) et en favicon.
+  Rendu en SVG (`shape-rendering: crispEdges`) : net à toute densité d'écran, rien à agrandir.
+  Couleurs = tokens `--color-cursor-a` (gris, opaque), `--color-cursor-b` (vert, 70 % d'opacité :
+  on voit la carte au travers).
+- Remplace le curseur système partout (souris seulement, `hover: hover` et `pointer: fine`) : une image
+  qui suit la souris, affichée à 2 px CSS par pixel (62 px), point visé au milieu du pixel central (15, 15). Rejeté : curseur CSS `url()` (pas
+  d'animation, changement d'image irrégulier).
+- États : pointer (3), hover (1, élément cliquable ou réseau/cellule sous le point visé, signalé par la
+  carte via `data-cursor`), clic (2, bouton enfoncé sur un hover), maintien (5, bouton enfoncé ailleurs
+  ou glissé de plus de 4 px), saisie (8, champ de texte). Transitions = plus court chemin dans le graphe
+  des frames voisines (3–4, 4–1, 4–6, 6–7, 7–8, 1–6, 4–5, bascules 1–2 et 3–5) : il redonne chaque
+  animation dessinée (3,4,1 ; 3,4,6,7,8 ; 1,6,7,8 ; 5,4,1…) et leurs inverses, et une animation
+  interrompue repart de la frame affichée. 60 ms par frame ; aucune avec `prefers-reduced-motion`.
+- **Seule ombre du site** (exception à « pas d'ombre ») : `--drop-shadow-cursor`, très faible et floue,
+  pour sentir que le curseur flotte au-dessus de la page. Ne pas en faire un précédent.
+- Logo : la frame 7, dans l'en-tête et l'écran de connexion ; favicon : la même sur le fond du site
+  (`--color-bg`).

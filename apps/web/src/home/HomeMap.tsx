@@ -36,6 +36,7 @@ function CompactMap({ meta }: { meta: MapMeta }) {
         view={d.view ?? 'nightvision'}
         coloring={coloring}
         labels={d.labels ?? true}
+        roads={d.roads ?? true}
         filter={{ ...mapStateToFilter(d), v: meta.version }}
         individualZoom={meta.individualZoom}
         selected={null}

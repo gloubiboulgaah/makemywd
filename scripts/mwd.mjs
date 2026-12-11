@@ -109,6 +109,7 @@ const COMMANDS = {
           SELECT 'observations', count(*) FROM observation UNION ALL
           SELECT 'réseaux', count(*) FROM network UNION ALL
           SELECT 'cellules de grille', count(*) FROM grid_cell UNION ALL
+          SELECT 'bâtiments', count(*) FROM building UNION ALL
           SELECT 'rejets', count(*) FROM import_reject;`),
   ],
   clean: [
@@ -150,6 +151,28 @@ const COMMANDS = {
       )
       return 0
     },
+  ],
+  recalc: [
+    'Réestime la position de tous les réseaux (après une mise à jour de l’algorithme), par lots de 5 000',
+    () =>
+      psql(`DO $$
+DECLARE ids text[]; total integer := 0;
+BEGIN
+  LOOP
+    SELECT array_agg(bssid) INTO ids FROM (
+      SELECT bssid FROM network WHERE bssid > coalesce((SELECT current_setting('mwd.last', true)), '')
+      ORDER BY bssid LIMIT 5000) t;
+    EXIT WHEN ids IS NULL;
+    PERFORM recalc_networks(ids);
+    PERFORM set_config('mwd.last', ids[array_length(ids, 1)], false);
+    total := total + array_length(ids, 1);
+    RAISE NOTICE '% réseaux recalculés', total;
+  END LOOP;
+END $$;`),
+  ],
+  buildings: [
+    'Lit les bâtiments (tuiles OpenFreeMap) autour des réseaux puis recalcule leur position',
+    () => run('pnpm', ['data:buildings']),
   ],
   seed: [
     'Génère et importe 3 fichiers de démo synthétiques (--files, --networks, --steps)',

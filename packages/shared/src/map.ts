@@ -60,6 +60,8 @@ export const mapStateSchema = z.object({
   coloring: z.enum(COLORINGS).optional(),
   view: z.enum(VIEWS).optional(),
   labels: z.boolean().optional(),
+  /** Tracé des routes du fond (lignes, lueur, noms) ; affiché par défaut. */
+  roads: z.boolean().optional(),
   ssid: z.string().max(64).optional(),
   bssid: z.string().max(32).optional(),
   from: isoDate.optional(),
@@ -127,6 +129,8 @@ export type NetworkDetail = {
   lastSeen: string
   lat: number
   lon: number
+  /** Dispersion a posteriori de la position estimée par le signal (m, 1 σ) ; null = barycentre. */
+  geoSigma: number | null
   ouiVendor: string | null
   macKind: 'universal' | 'local' | null
   moved: boolean

@@ -147,6 +147,7 @@ export const networkRoutes = new Hono<AppEnv>()
               n.security_level AS "securityLevel", n.robustness, n.channel, n.frequency, n.best_rssi AS "bestRssi",
               n.qos, n.obs_count AS "obsCount", n.session_count AS "sessionCount", n.day_count AS "dayCount",
               n.first_seen AS "firstSeen", n.last_seen AS "lastSeen", n.lat, n.lon,
+              n.geo_sigma AS "geoSigma",
               n.oui_vendor AS "ouiVendor", n.mac_kind AS "macKind", n.moved, n.is_commercial AS "isCommercial",
               (SELECT name FROM admin_area WHERE level = 'commune' AND code = n.commune_code) AS commune,
               (SELECT name FROM admin_area WHERE level = 'department' AND code = n.department_code) AS department,

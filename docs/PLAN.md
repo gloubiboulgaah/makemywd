@@ -25,6 +25,11 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] DBSCAN par réseau, barycentre pondéré, meilleure grappe, drapeau « déplacé »
 - [x] QoS 0–7, recalcul incrémental
 - [x] OUI (`data:oui`), limites administratives (`data:admin`)
+- [x] Position affinée par le signal (moyenne a posteriori, `geo_sigma`), recalcul de l'existant (ADR-028)
+- [x] Position : puissance à 1 m calibrée (Wi-Fi dès 1 observation), a priori bâtiments OpenFreeMap, `pnpm data:buildings` et lecture automatique après import (ADR-029)
+- [x] Position : radios d'un même appareil estimées ensemble, précision GPS intégrée (ADR-030)
+- [x] Position fixe d'un fichier enregistré immobile (journal d'import, ADR-031)
+- [x] Vérifications du GPS : sauts et incohérences avec les réseaux repères écartés (ADR-032)
 - [x] *Fini quand* tous les tests SPEC §3 passent
 
 ## Phase 3 — Carte
@@ -32,10 +37,14 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Styles Nightvision / Standard (OpenFreeMap)
 - [x] Carrés agrégés et individuels, 4 colorations, panneau, fiche réseau, URL
 - [x] Pixels fins à tous les zooms, densité de scans, colorations réseaux / signal / robustesse (ADR-023)
+- [x] Un carré par réseau dès le zoom 17, même taille, case libre la plus proche si la sienne est prise (ADR-034)
+- [x] Carrés par réseau dès le zoom 16 sans filet, sélection carrée (ADR-035)
+- [x] Curseur dessiné animé, logo et favicon (ADR-036)
 - [x] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
 
 ## Phase 4 — Statistiques
 - [x] Onglets SPEC §4.2, chaque chiffre testé en SQL (ADR-024)
+- [x] Séries temporelles à la minute, jours en bandes de fond, survol précis (ADR-033)
 
 ## Phase 5 — Accueil
 - [x] Mise en page SPEC §4.4, desktop et 1280 px (ADR-025)
