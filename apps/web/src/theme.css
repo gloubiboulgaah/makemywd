@@ -27,6 +27,10 @@
   --color-ok: #3fcf8f;
   --color-warn: #f5b041;
   --color-transparent: transparent;
+  /* Bascules (filtres de la carte, ADR-037) : bleu activé, bleu marine désactivé. */
+  --color-toggle-on: #2a66c9;
+  --color-toggle-on-fg: #ffffff;
+  --color-toggle-off: #101c30;
   /* Curseur dessiné : une couleur par lettre des grilles (scripts/pixil-cursor.mjs). */
   --color-cursor-a: #a1a1a1;
   --color-cursor-b: rgb(52 145 102 / 0.7); /* #349166, un peu transparent */

@@ -27,8 +27,7 @@ const CELL_FROM = `
   WHERE n.geom && ST_MakeEnvelope(b.x0, b.y0, b.x0 + b.side, b.y0 + b.side, 3857)
     AND ST_X(n.geom) >= b.x0 AND ST_X(n.geom) < b.x0 + b.side
     AND ST_Y(n.geom) >= b.y0 AND ST_Y(n.geom) < b.y0 + b.side
-    AND map_filter_match(f, n.ssid, n.bssid, n.net_type, n.security_level, n.is_commercial,
-                         n.first_seen, n.last_seen)`
+    AND map_filter_match(f, n)`
 
 const listQuerySchema = mapFilterSchema.omit({ v: true }).extend({
   cell: cellSchema,
@@ -121,7 +120,7 @@ export const networkRoutes = new Hono<AppEnv>()
     const params = [JSON.stringify(filter), cx * size - HALF, cy * size - HALF, size]
     const { rows } = await c.var.pool.query(
       `SELECT n.bssid, n.ssid, n.net_type AS "netType", n.security_level AS "securityLevel",
-              n.channel, n.qos, n.last_seen AS "lastSeen", count(*) OVER ()::int AS total
+              n.device_class AS "deviceClass", n.channel, n.qos, n.last_seen AS "lastSeen", count(*) OVER ()::int AS total
        ${CELL_FROM}
        ORDER BY n.last_seen DESC, n.bssid
        LIMIT $5 OFFSET $6`,
@@ -149,6 +148,16 @@ export const networkRoutes = new Hono<AppEnv>()
               n.first_seen AS "firstSeen", n.last_seen AS "lastSeen", n.lat, n.lon,
               n.geo_sigma AS "geoSigma",
               n.oui_vendor AS "ouiVendor", n.mac_kind AS "macKind", n.moved, n.is_commercial AS "isCommercial",
+              n.vendor_guess AS "vendorGuess", n.vendor_guess_src AS "vendorGuessSrc",
+              n.device_class AS "deviceClass", n.operator, n.operator_src AS "operatorSrc",
+              (SELECT json_build_object('bssid', p.bssid, 'ssid', p.ssid) FROM network p
+               WHERE p.bssid = n.parent_bssid) AS parent,
+              coalesce((SELECT json_agg(json_build_object('bssid', x.bssid, 'ssid', x.ssid,
+                  'securityLevel', x.security_level) ORDER BY x.bssid)
+                FROM network x
+                WHERE n.net_type = 'wifi' AND x.net_type = 'wifi'
+                  AND mac_device_key(x.bssid) = mac_device_key(n.bssid)
+                  AND mac_same_device(x.bssid, n.bssid) AND ST_DWithin(x.geom, n.geom, 600)), '[]') AS siblings,
               (SELECT name FROM admin_area WHERE level = 'commune' AND code = n.commune_code) AS commune,
               (SELECT name FROM admin_area WHERE level = 'department' AND code = n.department_code) AS department,
               coalesce((SELECT json_agg(json_build_object(

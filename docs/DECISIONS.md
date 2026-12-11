@@ -350,3 +350,72 @@ Complète ADR-034.
   pour sentir que le curseur flotte au-dessus de la page. Ne pas en faire un précédent.
 - Logo : la frame 7, dans l'en-tête et l'écran de connexion ; favicon : la même sur le fond du site
   (`--color-bg`).
+
+## ADR-037 — Recherche à plusieurs termes, exclusion, expressions régulières
+- Champs SSID et BSSID : `+` (ou Entrée) ajoute un terme à afficher, `−` un terme à cacher ; étiquettes
+  supprimables sous le champ. Un réseau passe s'il correspond à **l'un** des termes à afficher (tous
+  s'il n'y en a pas) et à **aucun** terme caché. 12 termes de 64 caractères au plus par champ.
+- Bascule `*` par champ : mode texte (défaut) ou expressions régulières. Texte : `*` = `.*`, `?` = `.`,
+  le reste échappé ; avec joker, motif ancré (`^…$`) ; sans joker, SSID « contient », BSSID « commence
+  par » (tirets → deux-points, minuscules). Mode regex : le terme tel quel, non ancré.
+- Tout devient un motif PostgreSQL appliqué par `~*` côté SQL (`termPattern`, `packages/shared/src/search.ts`).
+  URL de la carte : listes JSON (`ssid`, `ssidRe`…), l'ancienne forme texte reste acceptée. Paramètres
+  de tuile : motifs séparés par `\n` dans `ssid`/`xssid`/`bssid`/`xbssid`. Un motif invalide est refusé
+  côté client (`regexError`) et ignoré côté SQL (`regex_list` attrape `invalid_regular_expression`) :
+  une erreur de saisie ne casse jamais une tuile.
+- Rejeté : syntaxe glob côté SQL (`LIKE`) — pas d'alternative ni de classe de caractères ; regex
+  JavaScript côté client — les tuiles sont filtrées par Martin.
+- Bascules (filtres) : bleu `--color-toggle-on` activé, bleu marine `--color-toggle-off` désactivé.
+
+## ADR-038 — Nature probable, opérateur, constructeur déduit
+- **Même appareil** (`mac_same_device`) : octets 2 à 5 égaux, dernier octet à ±16, même premier octet
+  sauf si l'une des adresses est locale (une box dérive ses BSSID virtuels en levant le bit local), et
+  à moins de 600 unités Web-Mercator. Index sur `mac_device_key(bssid)`.
+- **Constructeur d'une adresse locale** (`vendor_guess`) : OUI d'un voisin universel du même appareil
+  (`sibling`), sinon OUI de l'adresse au bit local effacé (`cleared`, ex. Freebox `3A:` → `38:`). Les
+  adresses vraiment aléatoires restent inconnues. Corrige « Adresse locale (aléatoire) » sur les box.
+- **Opérateur** (Orange, Free, SFR, Bouygues) : SSID d'usine, puis SSID d'un voisin du même appareil,
+  puis constructeur propre à un opérateur en France (FREEBOX SAS, SFR/Altice, AirTies…). Les
+  constructeurs multi-opérateurs (Sagemcom, Arcadyan) ne suffisent pas. Source gardée (`operator_src`).
+- **Nature probable** (`device_class`, 14 valeurs, `DEVICE_CLASSES`) : nom, hotspot commercial, EAP,
+  opérateur, constructeur, SSID d'usine, sinon indéterminé. Un SSID masqué rattaché à un réseau nommé
+  (`parent_bssid`) prend une nature dérivée de celle du parent (box → « réseau caché de box »).
+- Calcul en SQL (`classify_networks(bssids)`), à chaque recalcul et sur tout le parc quand le registre
+  OUI change ; filtre `cls` de la carte, onglet « Classement / Opérateurs » des statistiques.
+- Limite : GhostESP v2.2 écrit `[WPA2-PSK]` même pour eduroam ; la nature « Entreprise » s'appuie
+  donc sur le SSID et le matériel (Cisco, HPE/Aruba, Ruckus…), pas sur l'AuthMode.
+
+## ADR-039 — Chiffrement en 6 niveaux, aux couleurs de la carte
+- Les statistiques de chiffrement utilisent les **niveaux de sécurité** de la carte (WPA3, WPA2-Enterprise
+  ou transition, WPA2-PSK, WPA/TKIP, WEP, ouvert, inconnu) et leurs couleurs (palette `security`) :
+  ce qu'on lit dans un graphique correspond à ce que montre la coloration. Fin des catégories
+  « wpa2 » et « none ».
+- Anneau « Robustesse » à côté (niveau abaissé par WPS/TKIP), c'est elle que colore la carte.
+- Filtre `sec` de la carte : niveaux joints par des virgules (`u` = inconnu, `none` = rien) ; il ne
+  s'applique qu'au Wi-Fi.
+
+## ADR-040 — SSID masqués, BLE, visibilité d'un import
+- `<hidden>` (GhostESP), `<hidden ssid>`, `[hidden]`, `(hidden)` = SSID vide : `cleanSsid` à l'import,
+  `is_hidden_ssid_marker` dans la migration 0017 pour l'existant. Le dernier vrai SSID observé l'emporte.
+- BLE : pas de type d'adresse MAC (le bit U/L n'a pas ce sens en Bluetooth : `mac_kind` NULL), sécurité
+  et robustesse « sans objet », nom « sans nom annoncé ». Onglet Bluetooth des statistiques.
+- Import masqué (`source_file.map_visible`) : ses réseaux qui ne sont vus dans **aucun** autre fichier
+  visible sont marqués `network.map_hidden` et sortent des tuiles (`map_filter_match`) et de la grille
+  pré-agrégée ; `set_file_visibility` met à jour la grille puis `bump_data_version()`. Les
+  statistiques comptent toujours tout.
+
+## ADR-041 — Palette configurable
+- `app_setting` clé `palette` : seules les couleurs modifiées sont stockées (`paletteOverrideSchema`),
+  fusionnées avec `DEFAULT_PALETTE` (`resolvePalette`). `GET/PUT /api/settings/palette`.
+- Couvre les colorations (densité de scans, de réseaux, signal, QoS, canal par bande, sécurité,
+  inconnu), les routes (une couleur par fond ; les autres routes en sont des nuances mêlées au fond) et
+  les statistiques (barres, cumul, classement, catégories, autres, MAC universelle/locale).
+- Les paliers des dégradés restent fixes : seules les couleurs changent. Les tokens d'interface
+  (`theme.css`) ne sont pas concernés.
+
+## ADR-042 — Page Aide
+- `/help` : chiffrements et leurs faiblesses, attaques communes (WPS, désauthentification, faux point
+  d'accès, FragAttacks, sondes), robustesse, SSID masqués et par défaut, nature probable, opérateurs,
+  constructeurs et adresses locales, bandes et canaux, BLE, recherche et expressions régulières avec un
+  testeur qui applique le même `termPattern` que la carte. Rappel du cadre légal (art. 323-1 et s.
+  du Code pénal) : les attaques sont décrites pour évaluer un risque.

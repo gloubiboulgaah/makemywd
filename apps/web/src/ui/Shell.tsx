@@ -9,6 +9,12 @@ const NAV = [
   { to: '/stats', label: 'Statistiques' },
   { to: '/upload', label: 'Import' },
 ] as const
+const NAV_END = [
+  { to: '/help', label: 'Aide' },
+  { to: '/settings', label: 'Paramètres' },
+] as const
+const NAV_CLASS =
+  'flex items-center border-r border-line px-4 text-sm text-fg-dim hover:text-fg data-[status=active]:bg-raise data-[status=active]:text-fg data-[status=active]:shadow-[inset_0_-1px_0_var(--color-accent)]'
 
 export function Shell() {
   const queryClient = useQueryClient()
@@ -36,17 +42,23 @@ export function Shell() {
               key={item.to}
               to={item.to}
               activeOptions={{ exact: item.to === '/' }}
-              className="flex items-center border-r border-line px-4 text-sm text-fg-dim hover:text-fg data-[status=active]:bg-raise data-[status=active]:text-fg data-[status=active]:shadow-[inset_0_-1px_0_var(--color-accent)]"
+              className={NAV_CLASS}
             >
               {item.label}
             </Link>
           ))}
         </nav>
-        <button
-          type="button"
-          onClick={logout}
-          className="ml-auto border-l border-line px-4 text-sm text-fg-dim hover:text-fg"
+        <nav
+          aria-label="Aide et réglages"
+          className="ml-auto flex items-stretch border-l border-line"
         >
+          {NAV_END.map((item) => (
+            <Link key={item.to} to={item.to} className={NAV_CLASS}>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <button type="button" onClick={logout} className="px-4 text-sm text-fg-dim hover:text-fg">
           Se déconnecter
         </button>
       </header>

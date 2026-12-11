@@ -1,13 +1,8 @@
-import {
-  CATEGORICAL,
-  channelColor,
-  ENCRYPTION_COLORS,
-  ENCRYPTION_LABELS,
-  type GeneralStats,
-  OTHER_COLOR,
-} from '@makemywd/shared'
+import { ENCRYPTION_LABELS, encryptionColors, type GeneralStats } from '@makemywd/shared'
 import { lazy, Suspense } from 'react'
 import { fmtDate, fmtInt } from '../format.ts'
+import { paletteChannelColor } from '../map/colorings.ts'
+import { usePalette } from '../settings/palette.ts'
 import { generalQuery, radioQuery, ssidQuery, timelineQuery } from '../stats/api.ts'
 import {
   BANDS,
@@ -21,9 +16,12 @@ import { DonutPanel, Loaded, pctOf, TimePanel } from '../stats/ui.tsx'
 // MapLibre et ECharts restent dans des morceaux chargés à la demande.
 const HomeMap = lazy(() => import('../home/HomeMap.tsx').then((m) => ({ default: m.HomeMap })))
 
-const BAND_COLORS = [channelColor(6), channelColor(36), channelColor(1005)]
-
 export function HomePage() {
+  const p = usePalette()
+  const BAND_COLORS = [6, 36, 1005].map((c) => paletteChannelColor(p, c))
+  const encColors = encryptionColors(p.security, p.unknown)
+  const CATEGORICAL = p.stats.categorical
+  const OTHER_COLOR = p.stats.other
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <Loaded query={generalQuery}>{(g) => <KeyFigures g={g} />}</Loaded>
@@ -37,15 +35,15 @@ export function HomePage() {
                   items={g.encryption.map((e) => ({
                     name: ENCRYPTION_LABELS[e.key],
                     value: e.n,
-                    color: ENCRYPTION_COLORS[e.key],
+                    color: encColors[e.key],
                   }))}
                 />
                 <DonutPanel
                   title="Types de réseaux"
                   items={[
-                    { name: 'Wi-Fi', value: g.wifi, color: CATEGORICAL[0] },
-                    { name: 'BT / BLE', value: g.bt, color: CATEGORICAL[1] },
-                    { name: 'Cellules', value: g.cells, color: CATEGORICAL[2] },
+                    { name: 'Wi-Fi', value: g.wifi, color: CATEGORICAL[0] ?? OTHER_COLOR },
+                    { name: 'BT / BLE', value: g.bt, color: CATEGORICAL[1] ?? OTHER_COLOR },
+                    { name: 'Cellules', value: g.cells, color: CATEGORICAL[2] ?? OTHER_COLOR },
                   ]}
                 />
               </>

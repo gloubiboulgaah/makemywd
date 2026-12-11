@@ -120,6 +120,13 @@
       "when": 1796869103701,
       "tag": "0016_square_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797015769464,
+      "tag": "0017_network_classes",
+      "breakpoints": true
     }
   ]
 }

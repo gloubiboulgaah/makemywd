@@ -1,12 +1,4 @@
-import {
-  CHANNEL_BANDS,
-  CHANNEL_UNKNOWN,
-  type Coloring,
-  SECURITY_COLORS,
-  SECURITY_UNKNOWN,
-  SEQUENTIAL,
-  type Stop,
-} from '@makemywd/shared'
+import { type Coloring, mixColor, type Palette, paletteStops, type Stop } from '@makemywd/shared'
 import type { ExpressionSpecification } from 'maplibre-gl'
 
 const interpolate = (
@@ -15,19 +7,27 @@ const interpolate = (
 ): ExpressionSpecification =>
   ['interpolate', ['linear'], input, ...stops.flat()] as ExpressionSpecification
 
-const channel = (): ExpressionSpecification => {
+/** Bornes des canaux par bande (6 GHz = 1000 + canal), dans l'ordre des couleurs de la palette. */
+export const CHANNEL_RANGES = [
+  [1, 14],
+  [32, 177],
+  [1001, 1233],
+] as const
+
+const channel = (p: Palette): ExpressionSpecification => {
   const ch: ExpressionSpecification = ['to-number', ['get', 'ch'], -1]
   const cases: unknown[] = []
-  for (const b of CHANNEL_BANDS) {
+  CHANNEL_RANGES.forEach(([from, to], i) => {
+    const [a, b] = p.channel[i] ?? [p.unknown, p.unknown]
     cases.push(
-      ['all', ['>=', ch, b.from], ['<=', ch, b.to]],
+      ['all', ['>=', ch, from], ['<=', ch, to]],
       interpolate(ch, [
-        [b.from, b.colors[0]],
-        [b.to, b.colors[1]],
+        [from, a],
+        [to, b],
       ]),
     )
-  }
-  return ['case', ...cases, CHANNEL_UNKNOWN] as ExpressionSpecification
+  })
+  return ['case', ...cases, p.unknown] as ExpressionSpecification
 }
 
 /**
@@ -35,24 +35,45 @@ const channel = (): ExpressionSpecification => {
  * d'un seul réseau prend son niveau exact. La plus fragile (smin) colorerait presque toute cellule
  * dense en rouge (ADR-021).
  */
-const securityAverage = (): ExpressionSpecification => [
+const securityAverage = (p: Palette): ExpressionSpecification => [
   'case',
   ['has', 'savg'],
   interpolate(
     ['to-number', ['get', 'savg'], 0],
-    SECURITY_COLORS.map((c, i) => [i, c] as const),
+    p.security.map((c, i) => [i, c] as const),
   ),
-  SECURITY_UNKNOWN,
+  p.unknown,
 ]
 
+const PROPS: Partial<Record<Coloring, string>> = {
+  density: 'd',
+  networks: 'dn',
+  signal: 'r',
+  qos: 'q',
+}
+
 /**
- * Couleur de remplissage d'un carré. Changer de coloration ne recharge pas les tuiles :
- * seule la propriété `fill-color` change (ADR-007).
+ * Couleur de remplissage d'un carré. Changer de coloration ou de palette ne recharge pas les
+ * tuiles : seule la propriété `fill-color` change (ADR-007).
  */
-export function fillColor(coloring: Coloring): ExpressionSpecification {
-  if (coloring === 'channel') return channel()
-  if (coloring === 'security') return securityAverage()
-  const seq = SEQUENTIAL[coloring]
-  if (!seq) throw new Error(`coloration inconnue : ${coloring}`)
-  return interpolate(['to-number', ['get', seq.prop], seq.stops[0]?.[0] ?? 0], seq.stops)
+export function fillColor(coloring: Coloring, p: Palette): ExpressionSpecification {
+  if (coloring === 'channel') return channel(p)
+  if (coloring === 'security') return securityAverage(p)
+  const stops = paletteStops(p, coloring)
+  const prop = PROPS[coloring]
+  if (!stops || !prop) throw new Error(`coloration inconnue : ${coloring}`)
+  return interpolate(['to-number', ['get', prop], stops[0]?.[0] ?? 0], stops)
+}
+
+/** Couleur d'un canal codé (null → inconnu), avec la palette. */
+export function paletteChannelColor(p: Palette, code: number | null | undefined): string {
+  if (code == null) return p.unknown
+  for (const [i, [from, to]] of CHANNEL_RANGES.entries()) {
+    if (code >= from && code <= to) {
+      const [a, b] = p.channel[i] ?? [p.unknown, p.unknown]
+      const t = (code - from) / (to - from)
+      return mixColor(a, b, t)
+    }
+  }
+  return p.unknown
 }

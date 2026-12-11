@@ -1,7 +1,8 @@
-import { STATS_BAR_COLOR, type Timeline } from '@makemywd/shared'
+import type { Palette, Timeline } from '@makemywd/shared'
 import { useQuery } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { fmtInt } from '../format.ts'
+import { usePalette } from '../settings/palette.ts'
 import type { StatsQuery } from './api.ts'
 import { Chart, themeColors } from './Chart.tsx'
 import { type ChartOption, donut } from './charts.ts'
@@ -57,6 +58,7 @@ export function BarList({
   empty?: string
   total?: number
 }) {
+  const palette = usePalette()
   if (items.length === 0) return <p className="text-sm text-fg-dim">{empty}</p>
   const max = Math.max(...items.map((i) => i.n))
   return (
@@ -71,7 +73,7 @@ export function BarList({
               <span
                 aria-hidden
                 className="block h-2"
-                style={{ width: `${(i.n / max) * 100}%`, background: STATS_BAR_COLOR }}
+                style={{ width: `${(i.n / max) * 100}%`, background: palette.stats.bar }}
               />
             </td>
             <td className="num w-16 py-1 pl-2 text-right">{fmtInt(i.n)}</td>
@@ -141,13 +143,14 @@ export function TimePanel({
 }: {
   title: string
   timeline: Timeline
-  build: (t: Timeline, smooth: number) => ChartOption
+  build: (t: Timeline, smooth: number, p: Palette) => ChartOption
   /** Lissage des nouveaux réseaux par minute (moyenne glissante sur N minutes). */
   smoothing?: boolean
 }) {
   const [smooth, setSmooth] = useState(1)
   const id = useId()
-  const option = useMemo(() => build(timeline, smooth), [build, timeline, smooth])
+  const palette = usePalette()
+  const option = useMemo(() => build(timeline, smooth, palette), [build, timeline, smooth, palette])
   return (
     <Panel
       title={title}

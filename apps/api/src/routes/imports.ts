@@ -1,4 +1,9 @@
-import { fixedPositionSchema, type ImportEvent, type ImportFile } from '@makemywd/shared'
+import {
+  fileVisibilitySchema,
+  fixedPositionSchema,
+  type ImportEvent,
+  type ImportFile,
+} from '@makemywd/shared'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { AppEnv } from '../app.ts'
@@ -10,7 +15,7 @@ const SELECT_FILE = `
          rejects_by_reason AS "rejectsByReason", new_networks AS "newNetworks",
          updated_networks AS "updatedNetworks", parse_ms AS "parseMs", recalc_ms AS "recalcMs",
          rows_per_sec AS "rowsPerSec", uploaded_at AS "uploadedAt", finished_at AS "finishedAt",
-         fixed_lat AS "fixedLat", fixed_lon AS "fixedLon"
+         fixed_lat AS "fixedLat", fixed_lon AS "fixedLon", map_visible AS "mapVisible"
   FROM source_file`
 
 const idParam = (raw: string) => {
@@ -121,4 +126,21 @@ export const importRoutes = new Hono<AppEnv>()
     if (!rowCount) return c.json({ error: 'Fichier introuvable ou pas encore importé' }, 409)
     await c.var.jobs.enqueue({ kind: 'recalc', fileId: id })
     return c.json({ id }, 202)
+  })
+  // Affiche ou masque sur la carte les réseaux vus seulement dans ce fichier (ADR-040).
+  .put('/:id/visibility', async (c) => {
+    const id = idParam(c.req.param('id'))
+    if (!id) return c.json({ error: 'Identifiant invalide' }, 400)
+    const body = fileVisibilitySchema.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Visibilité invalide' }, 400)
+    const file = await c.var.pool.query(
+      `SELECT 1 FROM source_file WHERE id = $1 AND status = 'done'`,
+      [id],
+    )
+    if (!file.rowCount) return c.json({ error: 'Fichier introuvable ou pas encore importé' }, 409)
+    const { rows } = await c.var.pool.query<{ k: number }>(
+      'SELECT set_file_visibility($1, $2) AS k',
+      [id, body.data.visible],
+    )
+    return c.json({ id, visible: body.data.visible, changed: rows[0]?.k ?? 0 })
   })

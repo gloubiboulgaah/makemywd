@@ -1,5 +1,6 @@
-import { COLORING_INFO, COLORINGS, type Coloring } from '@makemywd/shared'
+import { COLORING_INFO, COLORINGS, type Coloring, paletteRamp } from '@makemywd/shared'
 import { Select } from 'radix-ui'
+import { usePalette } from '../settings/palette.ts'
 
 /** Barre du dégradé (couleurs de données, depuis packages/shared). */
 export function Ramp({
@@ -20,10 +21,11 @@ export function Ramp({
 
 function Option({ c }: { c: Coloring }) {
   const info = COLORING_INFO[c]
+  const palette = usePalette()
   return (
     <span className="flex min-w-0 flex-col gap-1 text-left">
       <span className="flex items-center gap-2">
-        <Ramp colors={info.ramp} />
+        <Ramp colors={paletteRamp(palette, c)} />
         <span className="font-medium text-fg">{info.label}</span>
       </span>
       <span className="text-xs text-fg-dim">{info.description}</span>

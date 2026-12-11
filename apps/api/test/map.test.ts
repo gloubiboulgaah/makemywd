@@ -88,29 +88,42 @@ async function tileAt(z: number, query: Record<string, string> = {}) {
 const total = (fs: Feature[] = []) => fs.reduce((s, f) => s + Number(f.props.n), 0)
 
 describe('parse_map_filter', () => {
-  it('normalise et échappe les filtres', async () => {
+  it('lit motifs, listes et dates ; ignore les motifs invalides', async () => {
     const { rows } = await pool.query(
       `SELECT (f).* FROM (SELECT parse_map_filter($1::json) AS f) t`,
       [
         JSON.stringify({
-          ssid: ' 50%_off ',
-          bssid: '00-25-DF',
+          ssid: '^SFR.*$\nbad(\n50%_off',
+          xssid: 'guest',
+          bssid: '^00:25:df',
           types: 'ble,cell,nope',
           freenet: '1',
+          sec: '0,3,u',
+          cls: 'box,camera',
           from: '2026-01-02',
           to: '2026-01-03',
         }),
       ],
     )
     expect(rows[0]).toMatchObject({
-      ssid_pat: '%50\\%\\_off%',
-      bssid_pat: '00:25:df%',
+      ssid_in: ['^SFR.*$', '50%_off'],
+      ssid_out: ['guest'],
+      bssid_in: ['^00:25:df'],
+      bssid_out: null,
       freenet: true,
       commercial: false,
+      secs: [0, 3, -1],
+      classes: ['box', 'camera'],
     })
     expect(rows[0].types).toEqual('{ble,bt,gsm,lte,wcdma,cdma,nr}')
     expect(rows[0].d_from.toISOString()).toBe('2026-01-02T00:00:00.000Z')
     expect(rows[0].d_to.toISOString()).toBe('2026-01-04T00:00:00.000Z')
+  })
+  it('« none » : listes vides (rien ne passe)', async () => {
+    const { rows } = await pool.query(
+      `SELECT (f).secs, (f).classes FROM (SELECT parse_map_filter('{"sec":"none","cls":"none"}') AS f) t`,
+    )
+    expect(rows[0]).toEqual({ secs: [], classes: [] })
   })
 })
 
@@ -309,7 +322,7 @@ describe('networks_tile', () => {
     expect(await r(5, '[WPA3-SAE-CCMP][ESS]')).toBe(5)
   })
 
-  it('filtres : SSID partiel, préfixe BSSID, type, FreeNet, commercial, dates', async () => {
+  it('filtres : motifs SSID / BSSID, type, chiffrement, classe, FreeNet, commercial, dates', async () => {
     await addNetworks([
       ...spread,
       { bssid: '00:25:df:00:00:01', ssid: 'Atelier', sec: 3 },
@@ -319,8 +332,18 @@ describe('networks_tile', () => {
     const n = async (q: Record<string, string>) => total((await tileAt(12, q)).cells)
     expect(await n({})).toBe(43)
     expect(await n({ ssid: 'livebox' })).toBe(30)
-    expect(await n({ bssid: '00-25-DF' })).toBe(1)
-    expect(await n({ bssid: '208_1' })).toBe(1)
+    expect(await n({ ssid: '^livebox', xssid: '^livebox-1' })).toBe(21)
+    expect(await n({ ssid: '^atelier$\n^freewifi$' })).toBe(11)
+    expect(await n({ xssid: 'livebox' })).toBe(13) // les sans-SSID restent
+    expect(await n({ bssid: '^00:25:DF' })).toBe(1)
+    expect(await n({ bssid: '^208_1' })).toBe(1)
+    expect(await n({ xbssid: '^aa:' })).toBe(3)
+    // Chiffrement : Wi-Fi des niveaux listés, les autres types passent.
+    expect(await n({ sec: '3' })).toBe(27)
+    expect(await n({ sec: 'none' })).toBe(2)
+    // Classe : FreeWifi = hotspot ; la cellule (sans classe) passe, le BLE (indéterminé) non.
+    expect(await n({ cls: 'hotspot' })).toBe(11)
+    expect(await n({ cls: 'box' })).toBe(31)
     expect(await n({ types: 'ble' })).toBe(1)
     expect(await n({ types: 'wifi,cell' })).toBe(42)
     expect(await n({ commercial: '1' })).toBe(10) // FreeWifi

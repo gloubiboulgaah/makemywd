@@ -1,4 +1,6 @@
 import type {
+  BleStats,
+  ClassStats,
   DeviceStats,
   GeneralStats,
   GeoStats,
@@ -22,3 +24,5 @@ export const radioQuery = q<RadioStats>('radio')
 export const geoQuery = q<GeoStats>('geo')
 export const deviceQuery = q<DeviceStats>('devices')
 export const processingQuery = q<ProcessingStats>('processing')
+export const classQuery = q<ClassStats>('classes')
+export const bleQuery = q<BleStats>('ble')

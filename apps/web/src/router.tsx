@@ -62,6 +62,16 @@ const routeTree = rootRoute.addChildren([
       component: lazyRouteComponent(() => import('./routes/stats.tsx'), 'StatsPage'),
     }),
     createRoute({ getParentRoute: () => appRoute, path: '/upload', component: UploadPage }),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/help',
+      component: lazyRouteComponent(() => import('./routes/help.tsx'), 'HelpPage'),
+    }),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/settings',
+      component: lazyRouteComponent(() => import('./routes/settings.tsx'), 'SettingsPage'),
+    }),
   ]),
 ])
 

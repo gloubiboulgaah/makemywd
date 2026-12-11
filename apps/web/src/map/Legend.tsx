@@ -1,13 +1,12 @@
 import {
   CHANNEL_BANDS,
-  CHANNEL_UNKNOWN,
   COLORING_INFO,
   type Coloring,
+  paletteRamp,
   ROBUSTNESS_LABELS,
-  SECURITY_COLORS,
-  SECURITY_UNKNOWN,
   SEQUENTIAL,
 } from '@makemywd/shared'
+import { usePalette } from '../settings/palette.ts'
 import { Ramp } from './ColoringSelect.tsx'
 import { cellLevel, groundCellSize, groundSlotSize, SQUARES_ZOOM } from './geo.ts'
 
@@ -29,28 +28,29 @@ function Key({ color, children }: { color: string; children: React.ReactNode }) 
 }
 
 function Scale({ coloring }: { coloring: Coloring }) {
+  const p = usePalette()
   if (coloring === 'security') {
     return (
       <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
         {ROBUSTNESS_LABELS.map((l, i) => (
-          <Key key={l} color={SECURITY_COLORS[i] ?? SECURITY_UNKNOWN}>
+          <Key key={l} color={p.security[i] ?? p.unknown}>
             {l}
           </Key>
         ))}
-        <Key color={SECURITY_UNKNOWN}>Inconnue</Key>
+        <Key color={p.unknown}>Inconnue</Key>
       </ul>
     )
   }
   if (coloring === 'channel') {
     return (
       <ul className="flex flex-col gap-0.5">
-        {CHANNEL_BANDS.map((b) => (
+        {CHANNEL_BANDS.map((b, i) => (
           <li key={b.label} className="flex items-center gap-2">
-            <Ramp colors={b.colors} className="h-2.5 w-16" />
+            <Ramp colors={p.channel[i] ?? []} className="h-2.5 w-16" />
             {b.label}
           </li>
         ))}
-        <Key color={CHANNEL_UNKNOWN}>Sans canal (BLE, cellule)</Key>
+        <Key color={p.unknown}>Sans canal (BLE, cellule)</Key>
       </ul>
     )
   }
@@ -58,7 +58,7 @@ function Scale({ coloring }: { coloring: Coloring }) {
   if (!seq) return null
   return (
     <div className="flex flex-col gap-0.5">
-      <Ramp colors={seq.stops.map(([, c]) => c)} className="h-2.5 w-full" />
+      <Ramp colors={paletteRamp(p, coloring)} className="h-2.5 w-full" />
       <div className="num flex justify-between text-fg-dim">
         <span>{seq.ends[0]}</span>
         <span>{seq.ends[1]}</span>
