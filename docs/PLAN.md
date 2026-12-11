@@ -61,4 +61,8 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Mise en page SPEC §4.4, desktop et 1280 px (ADR-025)
 
 ## Phase 6 — Durcissement et déploiement
-- [ ] En-têtes (CSP : OpenFreeMap, worker MapLibre, voir ADR-022), limites, sauvegarde/restauration, Dockerfiles prod, `docs/DEPLOY.md` (Coolify)
+- [x] En-têtes : CSP stricte avec nonce par page, Permissions-Policy, X-Frame-Options, Referrer-Policy ; front construit servi par l'API (ADR-043)
+- [x] Limites : écritures cross-site refusées, corps JSON ≤ 64 Kio, délai des tuiles (504) ; envois déjà bornés (taille, type, gzip)
+- [x] Sauvegarde et restauration : `pnpm mwd backup`, `pnpm mwd restore <fichier> [--into <base>]` (ADR-043)
+- [x] e2e à jour (recherche à termes, chiffrement, œil, aide, paramètres), nettoyage des imports `e2e-*` de la base de dev
+- [ ] Dockerfiles prod, `docker-compose.prod.yml`, `docs/DEPLOY.md` (Coolify)

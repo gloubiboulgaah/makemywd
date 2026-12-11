@@ -23,6 +23,11 @@ const envSchema = z.object({
   // Après chaque import : lit les bâtiments des tuiles du fond autour des nouveaux réseaux (ADR-029).
   BUILDINGS_FETCH: bool.default(true),
   GEOCODER_ENABLED: bool.default(false),
+  // Front construit (apps/web/dist) servi par l'API : une seule origine, CSP sur la page (ADR-043).
+  // Vide en dev (Vite sert le front).
+  WEB_DIST_DIR: z.string().optional(),
+  // Délai maximal d'une tuile demandée à Martin.
+  TILE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   // Fuseau des statistiques (« aujourd'hui », jours des séries).
   STATS_TZ: z

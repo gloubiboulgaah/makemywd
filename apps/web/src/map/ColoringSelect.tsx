@@ -1,5 +1,6 @@
 import { COLORING_INFO, COLORINGS, type Coloring, paletteRamp } from '@makemywd/shared'
 import { Select } from 'radix-ui'
+import { cspNonce } from '../csp.ts'
 import { usePalette } from '../settings/palette.ts'
 
 /** Barre du dégradé (couleurs de données, depuis packages/shared). */
@@ -61,7 +62,7 @@ export function ColoringSelect({
           sideOffset={-1}
           className="z-50 w-(--radix-select-trigger-width) border border-accent bg-panel"
         >
-          <Select.Viewport>
+          <Select.Viewport nonce={cspNonce}>
             {COLORINGS.map((c) => (
               <Select.Item
                 key={c}

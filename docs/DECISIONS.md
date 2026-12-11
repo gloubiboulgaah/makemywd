@@ -419,3 +419,39 @@ Complète ADR-034.
   constructeurs et adresses locales, bandes et canaux, BLE, recherche et expressions régulières avec un
   testeur qui applique le même `termPattern` que la carte. Rappel du cadre légal (art. 323-1 et s.
   du Code pénal) : les attaques sont décrites pour évaluer un risque.
+
+## ADR-043 — Durcissement HTTP, sauvegardes
+- **Une seule origine en prod** : l'API sert le front construit quand `WEB_DIST_DIR` est défini
+  (`apps/web/dist`) ; `/assets/*` (fichiers à empreinte) en cache un an, un asset absent reste un 404 ;
+  toute autre route renvoie `index.html` (`no-store`). Le front ne contient aucune donnée : public,
+  comme la page de connexion. En dev, Vite sert le front sans CSP.
+- **CSP** (`apps/api/src/security.ts`) : `default-src 'self'`, `script-src 'self'` (ni inline ni `eval`),
+  `connect-src 'self'` + l'origine du fond (`BASEMAP_URL`, OpenFreeMap), `worker-src 'self' blob:`,
+  `img-src 'self' data: blob:`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+  `style-src 'self' 'nonce-…'` : les balises `<style>` créées à l'exécution (Select Radix, verrou de
+  défilement de `react-remove-scroll`) portent le nonce de la page. Vite écrit `nonce="MWD_CSP_NONCE"`
+  (`html.cspNonce`), l'API le remplace à chaque page par le nonce de `secureHeaders` ; le front le lit
+  dans `<meta property="csp-nonce">` (`get-nonce`, prop `nonce` du Select). Seule concession :
+  `style-src-attr 'unsafe-inline'`, pour les attributs `style` du HTML des infobulles ECharts.
+  Zod en `jitless` dans le navigateur (sinon sa sonde `new Function` est signalée). Vérifié dans
+  Chromium sur toutes les pages et interactions : aucune violation.
+- Autres en-têtes : `Permissions-Policy` (caméra, micro, géolocalisation, USB, Bluetooth… fermés),
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP `same-origin`, `nosniff`, HSTS,
+  `X-Robots-Tag: noindex`.
+- **Écritures same-origin** : POST/PUT/PATCH/DELETE refusés (403) si `Sec-Fetch-Site` vaut
+  `cross-site` ou `same-site`, connexion comprise ; complète le cookie `SameSite=Strict`. Les clients
+  sans cet en-tête (curl, scripts) passent : ils n'ont pas le cookie d'autrui. Rejeté : jeton CSRF
+  (inutile avec des corps JSON, qui exigent un préflight CORS jamais accordé).
+- **Limites** : corps JSON ≤ 64 Kio sur l'API (413), l'envoi de fichiers garde `UPLOAD_MAX_MB` et la
+  décompression bornée ; tuile Martin abandonnée après `TILE_TIMEOUT_MS` (30 s, 504) ; recherche
+  bornée à 12 termes de 64 caractères (ADR-037).
+- **Coque** en `h-dvh` : chaque page défile dans son conteneur (`main`, panneau de la carte), jamais
+  le document ; le panneau est `relative` pour contenir ses éléments `sr-only`.
+- **Sauvegardes** : `pnpm mwd backup` = `pg_dump -Fc` de la base de dev vers `backups/` (ignoré par
+  Git, `BACKUP_DIR` pour un autre dossier) ; `pnpm mwd restore <fichier>` arrête les serveurs de dev et
+  Martin, recrée la base puis `pg_restore --no-owner --exit-on-error`. `--into <base>` restaure à côté
+  pour vérifier une sauvegarde sans toucher à la base de dev. Vérifié : comptes, grille, classement,
+  réglages, migrations et tuiles identiques après restauration. Base seule : les CSV d'origine
+  (`uploads/`) ne sont pas nécessaires une fois importés.
+- **e2e** sur la pile de dev : `globalSetup`/`globalTeardown` suppriment tout import `e2e-*`, même
+  après un échec ; aucun réglage n'est enregistré par les tests.

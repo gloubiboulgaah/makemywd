@@ -1,7 +1,7 @@
 // Commandes utiles du projet : `pnpm mwd` (aide) ou `pnpm mwd <commande>`.
 // Ne lit jamais .env lui-même : Node le charge (--env-file-if-exists) et la base est jointe via le conteneur.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -28,6 +28,26 @@ const psql = (sql) =>
 /** Dossier des envois : UPLOAD_DIR (relatif à apps/api, comme l'API) ou ./uploads. */
 const uploadDir = resolve(join(root, 'apps/api'), process.env.UPLOAD_DIR ?? './uploads')
 const syntheticDir = join(root, 'data/synthetic')
+/** Sauvegardes de la base : hors Git (`backups/` est ignoré). BACKUP_DIR pour un autre dossier. */
+const backupDir = resolve(root, process.env.BACKUP_DIR ?? 'backups')
+
+/** Valeur d'une option `--nom valeur` (retirée de args). */
+function option(name) {
+  const i = args.indexOf(name)
+  if (i < 0) return undefined
+  const [, value] = args.splice(i, 2)
+  return value
+}
+
+const fmtSize = (bytes) =>
+  bytes > 1e9 ? `${(bytes / 1e9).toFixed(2)} Go` : `${(bytes / 1e6).toFixed(1)} Mo`
+
+/** Nom de la base de dev, développé par le shell du conteneur. */
+// biome-ignore lint/suspicious/noTemplateCurlyInString: variable du shell, pas un gabarit JS.
+const DEV_DB = '${POSTGRES_DB:-makemywd}'
+
+/** Base cible d'une restauration : nom simple seulement (passé au shell du conteneur). */
+const DB_NAME = /^[a-z_][a-z0-9_]{0,62}$/
 
 async function confirm(message) {
   if (yes) return true
@@ -185,6 +205,85 @@ END $$;`),
         const code = run('pnpm', [s])
         if (code !== 0) return code
       }
+      return 0
+    },
+  ],
+  backup: [
+    'Sauvegarde la base (pg_dump, format custom) dans backups/ ; --out <fichier> pour un autre nom',
+    () => {
+      mkdirSync(backupDir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const file = resolve(option('--out') ?? join(backupDir, `makemywd-${stamp}.dump`))
+      const fd = openSync(file, 'wx')
+      const code = run(
+        'docker',
+        [
+          'compose',
+          'exec',
+          '-T',
+          'db',
+          'sh',
+          '-c',
+          `pg_dump -Fc -U "$POSTGRES_USER" -d "${DEV_DB}"`,
+        ],
+        { stdio: ['ignore', fd, 'inherit'] },
+      )
+      closeSync(fd)
+      if (code !== 0) {
+        rmSync(file, { force: true })
+        console.error('Sauvegarde échouée (base démarrée ? pnpm mwd up).')
+        return code
+      }
+      console.log(`Sauvegarde : ${file} (${fmtSize(statSync(file).size)})`)
+      return 0
+    },
+  ],
+  restore: [
+    'Restaure une sauvegarde : pnpm mwd restore <fichier> [--into <base>] (sans --into : remplace la base de dev)',
+    async () => {
+      const into = option('--into')
+      const file = args[0] && resolve(args[0])
+      if (!file || !existsSync(file)) {
+        console.error('Fichier de sauvegarde introuvable. Usage : pnpm mwd restore <fichier.dump>')
+        return 1
+      }
+      if (into && !DB_NAME.test(into)) {
+        console.error(`Nom de base refusé : ${into}`)
+        return 1
+      }
+      const replacing = !into
+      const target = into ?? DEV_DB
+      console.log(
+        `Restaure ${file} (${fmtSize(statSync(file).size)}) dans ${into ?? 'la base de dev'}.`,
+      )
+      if (!(await confirm(`La base ${into ?? 'de dev'} sera remplacée. Continuer ?`))) return 1
+      if (replacing) {
+        // Plus aucun client sur la base : serveurs de dev et Martin arrêtés pendant l'opération.
+        stopDev()
+        compose('stop', 'martin')
+      }
+      const recreate = [
+        `DB="${target}"`,
+        'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = \'$DB\' AND pid <> pg_backend_pid()" >/dev/null',
+        'dropdb -U "$POSTGRES_USER" --if-exists "$DB"',
+        'createdb -U "$POSTGRES_USER" "$DB"',
+        'pg_restore --no-owner --exit-on-error -U "$POSTGRES_USER" -d "$DB"',
+      ].join(' && ')
+      const fd = openSync(file, 'r')
+      const code = run('docker', ['compose', 'exec', '-T', 'db', 'sh', '-c', recreate], {
+        stdio: [fd, 'inherit', 'inherit'],
+      })
+      closeSync(fd)
+      if (replacing) compose('start', 'martin')
+      if (code !== 0) {
+        console.error('Restauration échouée.')
+        return code
+      }
+      console.log(
+        replacing
+          ? 'Base restaurée. Relance : pnpm mwd start (le cache des tuiles suit la version des données).'
+          : `Restaurée dans ${into}.`,
+      )
       return 0
     },
   ],

@@ -11,7 +11,7 @@ import { loadRootEnv } from './env.ts'
 
 export const TEST_PASSWORD = 'correct horse battery staple'
 
-export async function createTestApp(opts: { jobs?: boolean } = {}) {
+export async function createTestApp(opts: { jobs?: boolean; env?: Record<string, string> } = {}) {
   loadRootEnv()
   const url = process.env.TEST_DATABASE_URL ?? ''
   const config = loadConfig({
@@ -24,6 +24,7 @@ export async function createTestApp(opts: { jobs?: boolean } = {}) {
     IMPORT_CONCURRENCY: '1',
     // Aucun appel réseau pendant les tests.
     BUILDINGS_FETCH: 'false',
+    ...opts.env,
   })
   const { pool, db } = createDb(url)
   // Remise à zéro AVANT de démarrer le worker : un job laissé par un run précédent

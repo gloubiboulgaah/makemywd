@@ -1,3 +1,6 @@
+// En premier : réglage de Zod avant l'évaluation de tout schéma.
+import './zod-config.ts'
+
 export * from './classes.ts'
 export * from './colorings.ts'
 export * from './import.ts'

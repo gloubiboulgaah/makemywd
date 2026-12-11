@@ -3,7 +3,6 @@ import { Hono } from 'hono'
 import { getCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
 import { proxy } from 'hono/proxy'
-import { secureHeaders } from 'hono/secure-headers'
 import type pg from 'pg'
 import { isValidSession, SESSION_COOKIE } from './auth/session.ts'
 import type { Config } from './config.ts'
@@ -16,6 +15,7 @@ import { mapRoutes, networkRoutes } from './routes/map.ts'
 import { settingsRoutes } from './routes/settings.ts'
 import { statsRoutes } from './routes/stats.ts'
 import { uploadRoutes } from './routes/uploads.ts'
+import { limitJsonBodies, sameOriginWrites, securityHeaders, webApp } from './security.ts'
 
 export type AppDeps = {
   db: Db
@@ -45,7 +45,9 @@ export function createApp(deps: AppDeps) {
     await next()
     c.header('X-Robots-Tag', 'noindex, nofollow')
   })
-  app.use(secureHeaders({ crossOriginResourcePolicy: 'same-origin' }))
+  app.use(securityHeaders(deps.config.BASEMAP_URL))
+  app.use('/api/*', sameOriginWrites)
+  app.use('/api/*', limitJsonBodies)
 
   app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'))
   app.get('/api/health', (c) => c.json({ ok: true }))
@@ -83,8 +85,13 @@ export function createApp(deps: AppDeps) {
       `${c.var.config.MARTIN_URL}/networks/${z}/${x}/${y}${qs ? `?${qs}` : ''}`,
       {
         headers: { 'Accept-Encoding': c.req.header('Accept-Encoding') ?? '' },
+        signal: AbortSignal.timeout(c.var.config.TILE_TIMEOUT_MS),
       },
-    )
+    ).catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === 'TimeoutError') return null
+      throw err
+    })
+    if (!res) return c.json({ error: 'Tuile trop longue à calculer' }, 504)
     // Une URL versionnée (v = version des données) ne change jamais de contenu.
     res.headers.set(
       'Cache-Control',
@@ -92,6 +99,8 @@ export function createApp(deps: AppDeps) {
     )
     return res
   })
+
+  if (deps.config.WEB_DIST_DIR) app.use(webApp(deps.config.WEB_DIST_DIR))
 
   app.notFound((c) => c.json({ error: 'Introuvable' }, 404))
   app.onError((err, c) => {
