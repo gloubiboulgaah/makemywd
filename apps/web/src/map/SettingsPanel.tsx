@@ -1,5 +1,10 @@
 import {
   type Coloring,
+  DEVICE_CLASS_INFO,
+  DEVICE_CLASSES,
+  ENCRYPTIONS,
+  type Encryption,
+  encryptionColors,
   type MapMeta,
   type MapState,
   type MapView,
@@ -7,15 +12,48 @@ import {
   NET_GROUPS,
   type NetGroup,
 } from '@makemywd/shared'
+import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
+import { usePalette } from '../settings/palette.ts'
 import { ColoringSelect } from './ColoringSelect.tsx'
 import { DateRange } from './DateRange.tsx'
+import { TermsField, ToggleGrid } from './FilterControls.tsx'
 import type { Bounds } from './MapCanvas.tsx'
 
 export type Filters = Pick<
   MapState,
-  'ssid' | 'bssid' | 'from' | 'to' | 'types' | 'freenet' | 'commercial'
+  | 'ssid'
+  | 'ssidRe'
+  | 'bssid'
+  | 'bssidRe'
+  | 'from'
+  | 'to'
+  | 'types'
+  | 'freenet'
+  | 'commercial'
+  | 'sec'
+  | 'cls'
 >
+
+/** Libellés courts des chiffrements pour la grille de bascules. */
+const ENCRYPTION_SHORT: Record<Encryption, [string, string?]> = {
+  wpa3: ['WPA3', 'SAE/OWE'],
+  'wpa2-ent': ['WPA2', 'Entreprise'],
+  'wpa2-psk': ['WPA2', 'PSK'],
+  wpa: ['WPA', 'TKIP'],
+  wep: ['WEP'],
+  open: ['Ouvert'],
+  unknown: ['Inconnu'],
+}
+const ENCRYPTION_TITLE: Record<Encryption, string> = {
+  wpa3: 'WPA3-SAE, OWE, WPA3-Enterprise',
+  'wpa2-ent': 'WPA2-Enterprise (802.1X) ou transition WPA2/WPA3',
+  'wpa2-psk': 'WPA2-PSK (clé partagée)',
+  wpa: 'WPA ou TKIP',
+  wep: 'WEP',
+  open: 'Ouvert, sans chiffrement',
+  unknown: 'Chiffrement inconnu',
+}
 export type Display = { coloring: Coloring; view: MapView; labels: boolean; roads: boolean }
 
 type Props = {
@@ -31,15 +69,23 @@ type Props = {
 
 const sameFilters = (a: Filters, b: Filters) =>
   JSON.stringify(normalize(a)) === JSON.stringify(normalize(b))
-function normalize(f: Filters) {
+const terms = (t: readonly string[] | undefined) => {
+  const out = (t ?? []).map((x) => x.trim()).filter((x) => x && x !== '-')
+  return out.length ? [...new Set(out)] : undefined
+}
+function normalize(f: Filters): Filters {
   return {
-    ssid: f.ssid?.trim() || undefined,
-    bssid: f.bssid?.trim() || undefined,
+    ssid: terms(f.ssid),
+    ssidRe: f.ssidRe || undefined,
+    bssid: terms(f.bssid),
+    bssidRe: f.bssidRe || undefined,
     from: f.from,
     to: f.to,
     types: f.types && f.types.length < NET_GROUPS.length ? [...f.types].sort() : undefined,
     freenet: f.freenet || undefined,
     commercial: f.commercial || undefined,
+    sec: f.sec && f.sec.length < ENCRYPTIONS.length ? [...f.sec] : undefined,
+    cls: f.cls && f.cls.length < DEVICE_CLASSES.length ? [...f.cls] : undefined,
   }
 }
 
@@ -155,9 +201,17 @@ export function SettingsPanel({
   const filtersKey = JSON.stringify(filters)
   // biome-ignore lint/correctness/useExhaustiveDependencies: resynchronise quand les filtres appliqués changent (URL).
   useEffect(() => setDraft(filters), [filtersKey])
-  const dirty = !sameFilters(draft, filters)
+  const [pending, setPending] = useState({ ssid: '', bssid: '' })
+  const palette = usePalette()
+  const encColors = encryptionColors(palette.security, palette.unknown)
+  /** Brouillon + texte en cours de saisie (compté comme un terme à afficher). */
+  const withPending = (): Filters => ({
+    ...draft,
+    ssid: pending.ssid.trim() ? [...(draft.ssid ?? []), pending.ssid.trim()] : draft.ssid,
+    bssid: pending.bssid.trim() ? [...(draft.bssid ?? []), pending.bssid.trim()] : draft.bssid,
+  })
+  const dirty = !sameFilters(withPending(), filters)
   const types = draft.types ?? [...NET_GROUPS]
-  const ids = { ssid: useId(), bssid: useId() }
 
   function toggleType(g: NetGroup, on: boolean) {
     const next = on ? [...new Set([...types, g])] : types.filter((t) => t !== g)
@@ -186,33 +240,44 @@ export function SettingsPanel({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          onApply(normalize(draft))
+          const next = normalize(withPending())
+          setPending({ ssid: '', bssid: '' })
+          setDraft(next)
+          onApply(next)
         }}
         aria-label="Filtres"
       >
         <Section>
-          <div className="grid grid-cols-[4.5rem_1fr] items-center gap-x-1.5 gap-y-2 text-sm">
-            <label htmlFor={ids.ssid}>SSID</label>
-            <input
-              id={ids.ssid}
-              className="field h-7 text-sm"
-              value={draft.ssid ?? ''}
-              placeholder="contient…"
-              maxLength={64}
-              onChange={(e) => setDraft({ ...draft, ssid: e.target.value })}
-            />
-            <label htmlFor={ids.bssid}>BSSID</label>
-            <input
-              id={ids.bssid}
-              className="field num h-7 text-sm"
-              value={draft.bssid ?? ''}
-              placeholder="00:25:DF"
-              maxLength={32}
-              pattern="[0-9A-Za-z:._\-]*"
-              title="Préfixe d’adresse MAC ou d’identifiant de cellule"
-              onChange={(e) => setDraft({ ...draft, bssid: e.target.value })}
-            />
-          </div>
+          <TermsField
+            kind="ssid"
+            label="SSID"
+            terms={draft.ssid ?? []}
+            regex={Boolean(draft.ssidRe)}
+            pending={pending.ssid}
+            onPending={(v) => setPending({ ...pending, ssid: v })}
+            onTerms={(t) => setDraft({ ...draft, ssid: t })}
+            onRegex={(on) => setDraft({ ...draft, ssidRe: on })}
+            placeholder="SFR*, Freebox?1…"
+          />
+          <TermsField
+            kind="bssid"
+            label="BSSID"
+            terms={draft.bssid ?? []}
+            regex={Boolean(draft.bssidRe)}
+            pending={pending.bssid}
+            onPending={(v) => setPending({ ...pending, bssid: v })}
+            onTerms={(t) => setDraft({ ...draft, bssid: t })}
+            onRegex={(on) => setDraft({ ...draft, bssidRe: on })}
+            placeholder="00:25:DF, *:01…"
+          />
+          <p className="text-xs text-fg-faint">
+            <span className="num">*</span> : n’importe quels caractères,{' '}
+            <span className="num">?</span> : un caractère. Bouton <span className="num">*</span> :
+            expressions régulières.{' '}
+            <Link to="/help" hash="regex" className="text-accent-fg hover:underline">
+              Aide
+            </Link>
+          </p>
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1.5 text-sm">Plage de dates</legend>
             {meta.dateMin && meta.dateMax ? (
@@ -237,6 +302,30 @@ export function SettingsPanel({
               ))}
             </div>
           </fieldset>
+          <ToggleGrid
+            legend="Chiffrement Wi-Fi"
+            rows={2}
+            items={ENCRYPTIONS.map((e) => ({
+              key: e,
+              label: ENCRYPTION_SHORT[e][0],
+              sub: ENCRYPTION_SHORT[e][1],
+              title: ENCRYPTION_TITLE[e],
+              color: encColors[e],
+            }))}
+            value={draft.sec}
+            onChange={(sec) => setDraft({ ...draft, sec })}
+          />
+          <ToggleGrid
+            legend="Nature probable"
+            cols={2}
+            items={DEVICE_CLASSES.map((c) => ({
+              key: c,
+              label: DEVICE_CLASS_INFO[c].label,
+              title: DEVICE_CLASS_INFO[c].description,
+            }))}
+            value={draft.cls}
+            onChange={(cls) => setDraft({ ...draft, cls })}
+          />
           <div className="flex flex-col gap-1.5">
             <Check checked={!!draft.freenet} onChange={(v) => setDraft({ ...draft, freenet: v })}>
               Possible FreeNet
@@ -262,6 +351,7 @@ export function SettingsPanel({
               onClick={() => {
                 const empty: Filters = {}
                 setDraft(empty)
+                setPending({ ssid: '', bssid: '' })
                 onApply(empty)
               }}
             >
@@ -337,6 +427,10 @@ export function SettingsPanel({
           sessions, de jours et la répartition autour du réseau.
         </p>
         <p>Possible FreeNet : réseau ouvert hors hotspots commerciaux connus.</p>
+        <p>
+          Chiffrement : seuls les réseaux Wi-Fi sont filtrés (BLE et cellules passent). Nature
+          probable : déduite du SSID, du constructeur et des réseaux voisins du même appareil.
+        </p>
       </section>
     </aside>
   )

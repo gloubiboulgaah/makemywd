@@ -1,5 +1,8 @@
 import {
+  type BleStats,
+  type ClassStats,
   type Counted,
+  type DeviceClass,
   type DeviceStats,
   ENCRYPTIONS,
   type Encryption,
@@ -55,6 +58,10 @@ export async function generalStats(pool: pg.Pool, tz: string): Promise<GeneralSt
      FROM network WHERE net_type = 'wifi' GROUP BY 1`,
   )
   const byKey = new Map(enc.rows.map((e) => [e.key, e.n]))
+  const rob = await pool.query<{ level: number | null; n: number }>(
+    `SELECT robustness AS level, count(*)::int AS n FROM network WHERE net_type = 'wifi'
+     GROUP BY 1 ORDER BY 1 DESC NULLS LAST`,
+  )
   // Les observations sans coordonnées sont rejetées à l'import : tout réseau a une position.
   return {
     today: r.today,
@@ -78,6 +85,7 @@ export async function generalStats(pool: pg.Pool, tz: string): Promise<GeneralSt
     fragile: r.fragile,
     lastImport: r.lastImport ? new Date(r.lastImport).toISOString() : null,
     encryption: ENCRYPTIONS.map((key) => ({ key, n: byKey.get(key) ?? 0 })),
+    robustness: rob.rows,
   }
 }
 
@@ -180,7 +188,7 @@ export async function ssidStats(pool: pg.Pool): Promise<SsidStats> {
        WHERE net_type NOT IN ${CELL_TYPES} GROUP BY 1 ORDER BY 1 DESC`,
     ),
     pool.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM network WHERE net_type = 'wifi' AND coalesce(ssid, '') = ''`,
+      `SELECT count(*)::int AS n FROM network WHERE net_type = 'wifi' AND ssid IS NULL`,
     ),
   ])
   return {
@@ -188,6 +196,91 @@ export async function ssidStats(pool: pg.Pool): Promise<SsidStats> {
     vendors: vendors.rows,
     macKinds: kinds.rows,
     hidden: hidden.rows[0]?.n ?? 0,
+  }
+}
+
+/** Classement des réseaux Wi-Fi (ADR-038). */
+export async function classStats(pool: pg.Pool): Promise<ClassStats> {
+  const [classes, hiddenClasses, hidden, operators, sources, guess] = await Promise.all([
+    pool.query<Counted<DeviceClass>>(
+      `SELECT coalesce(device_class, 'unknown') AS key, count(*)::int AS n FROM network
+       WHERE net_type = 'wifi' GROUP BY 1 ORDER BY n DESC, key`,
+    ),
+    pool.query<Counted<DeviceClass>>(
+      `SELECT coalesce(device_class, 'unknown') AS key, count(*)::int AS n FROM network
+       WHERE net_type = 'wifi' AND ssid IS NULL GROUP BY 1 ORDER BY n DESC, key`,
+    ),
+    pool.query<{ n: number; parent: number }>(
+      `SELECT count(*)::int AS n, count(parent_bssid)::int AS parent FROM network
+       WHERE net_type = 'wifi' AND ssid IS NULL`,
+    ),
+    pool.query<Counted>(
+      `SELECT coalesce(operator, 'none') AS key, count(*)::int AS n FROM network
+       WHERE net_type = 'wifi' GROUP BY 1 ORDER BY (coalesce(operator, 'none') = 'none'), n DESC, key`,
+    ),
+    pool.query<{ key: string; ssid: number; sibling: number; vendor: number }>(
+      `SELECT operator AS key,
+              count(*) FILTER (WHERE operator_src = 'ssid')::int AS ssid,
+              count(*) FILTER (WHERE operator_src = 'sibling')::int AS sibling,
+              count(*) FILTER (WHERE operator_src = 'vendor')::int AS vendor
+       FROM network WHERE net_type = 'wifi' AND operator IS NOT NULL
+       GROUP BY 1 ORDER BY count(*) DESC, 1`,
+    ),
+    pool.query<{ sibling: number; cleared: number; none: number }>(
+      `SELECT count(*) FILTER (WHERE vendor_guess_src = 'sibling')::int AS sibling,
+              count(*) FILTER (WHERE vendor_guess_src = 'cleared')::int AS cleared,
+              count(*) FILTER (WHERE vendor_guess IS NULL)::int AS none
+       FROM network WHERE net_type = 'wifi' AND mac_kind = 'local' AND oui_vendor IS NULL`,
+    ),
+  ])
+  return {
+    classes: classes.rows,
+    hiddenClasses: hiddenClasses.rows,
+    hidden: hidden.rows[0]?.n ?? 0,
+    hiddenWithParent: hidden.rows[0]?.parent ?? 0,
+    operators: operators.rows,
+    operatorSources: sources.rows,
+    vendorGuess: guess.rows[0] ?? { sibling: 0, cleared: 0, none: 0 },
+  }
+}
+
+/** Appareils Bluetooth (BLE et classique). */
+export async function bleStats(pool: pg.Pool, tz: string): Promise<BleStats> {
+  const BT = `net_type IN ('ble', 'bt')`
+  const [counts, names, classes, rssi, days, kinds] = await Promise.all([
+    pool.query<{ total: number; named: number }>(
+      `SELECT count(*)::int AS total, count(ssid)::int AS named FROM network WHERE ${BT}`,
+    ),
+    pool.query<Counted>(
+      `SELECT ssid AS key, count(*)::int AS n FROM network WHERE ${BT} AND ssid IS NOT NULL
+       GROUP BY 1 ORDER BY n DESC, key LIMIT ${LIMIT}`,
+    ),
+    pool.query<Counted<DeviceClass>>(
+      `SELECT coalesce(device_class, 'unknown') AS key, count(*)::int AS n FROM network
+       WHERE ${BT} GROUP BY 1 ORDER BY n DESC, key`,
+    ),
+    pool.query<Counted>(
+      `SELECT (floor(best_rssi / 10.0) * 10)::int::text AS key, count(*)::int AS n FROM network
+       WHERE ${BT} GROUP BY floor(best_rssi / 10.0) ORDER BY floor(best_rssi / 10.0)`,
+    ),
+    pool.query<Counted>(
+      `SELECT to_char((first_seen AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS key, count(*)::int AS n
+       FROM network WHERE ${BT} GROUP BY 1 ORDER BY 1`,
+      [tz],
+    ),
+    pool.query<Counted>(
+      `SELECT coalesce(nullif(auth_mode, ''), 'Non renseigné') AS key, count(*)::int AS n FROM network
+       WHERE ${BT} GROUP BY 1 ORDER BY n DESC, key LIMIT ${LIMIT}`,
+    ),
+  ])
+  return {
+    total: counts.rows[0]?.total ?? 0,
+    named: counts.rows[0]?.named ?? 0,
+    names: names.rows,
+    classes: classes.rows,
+    rssi: rssi.rows,
+    days: days.rows,
+    kinds: kinds.rows,
   }
 }
 

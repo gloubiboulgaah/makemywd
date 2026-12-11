@@ -14,6 +14,7 @@ import {
 } from '../map/MapCanvas.tsx'
 import { PlaceSearch } from '../map/PlaceSearch.tsx'
 import { type Display, type Filters, SettingsPanel } from '../map/SettingsPanel.tsx'
+import { usePalette } from '../settings/palette.ts'
 
 const route = getRouteApi('/app/map')
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
@@ -44,13 +45,18 @@ function MapScreen() {
   }
   const filters: Filters = {
     ssid: state.ssid,
+    ssidRe: state.ssidRe,
     bssid: state.bssid,
+    bssidRe: state.bssidRe,
     from: state.from,
     to: state.to,
     types: state.types,
     freenet: state.freenet,
     commercial: state.commercial,
+    sec: state.sec,
+    cls: state.cls,
   }
+  const palette = usePalette()
   const filter = { ...mapStateToFilter(state), v: meta.version }
 
   const [initial] = useState<Camera | Bounds>(() => {
@@ -82,6 +88,7 @@ function MapScreen() {
           basemapUrl={meta.basemapUrl}
           view={display.view}
           coloring={display.coloring}
+          palette={palette}
           labels={display.labels}
           roads={display.roads}
           filter={filter}
@@ -154,12 +161,16 @@ function MapScreen() {
         onApply={(f) =>
           update({
             ssid: f.ssid,
+            ssidRe: f.ssidRe,
             bssid: f.bssid,
+            bssidRe: f.bssidRe,
             from: f.from,
             to: f.to,
             types: f.types,
             freenet: f.freenet,
             commercial: f.commercial,
+            sec: f.sec,
+            cls: f.cls,
           })
         }
         onDisplay={(d) => update(d)}

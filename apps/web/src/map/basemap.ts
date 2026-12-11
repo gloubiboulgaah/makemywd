@@ -2,7 +2,7 @@
 // Pas de `glyphs` : MapLibre dessine les libellés avec la police web IBM Plex Sans déjà chargée
 // (rien ne part vers un serveur de polices). Pas de sprite : aucun pictogramme.
 
-import type { MapView } from '@makemywd/shared'
+import { DEFAULT_ROAD_COLORS, type MapView, mixColor } from '@makemywd/shared'
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl'
 
 type Palette = {
@@ -320,7 +320,34 @@ function layers(p: Palette): LayerSpecification[] {
 /** Couches du tracé routier : lignes, lueur, bordures et noms de rues (pas les voies ferrées). */
 export const isRoadLayer = (id: string) => id.startsWith('road-') || id === 'label-road'
 
-export function basemapStyle(view: MapView, basemapUrl: string, roads = true): StyleSpecification {
+/**
+ * Routes recolorées à partir de la couleur principale choisie (ADR-041) : autoroutes à cette couleur,
+ * les autres routes en nuances vers le fond (Nightvision) ou vers le blanc (Standard).
+ */
+function withRoadColor(view: MapView, p: Palette, color: string | undefined): Palette {
+  if (!color || color.toLowerCase() === DEFAULT_ROAD_COLORS[view]) return p
+  if (view === 'standard')
+    return { ...p, roads: { ...p.roads, motorway: color, major: mixColor(color, '#ffffff', 0.55) } }
+  const toward = (t: number) => mixColor(color, p.land, t)
+  return {
+    ...p,
+    glow: color,
+    roads: {
+      motorway: color,
+      major: toward(0.15),
+      secondary: toward(0.38),
+      minor: toward(0.62),
+      path: toward(0.75),
+    },
+  }
+}
+
+export function basemapStyle(
+  view: MapView,
+  basemapUrl: string,
+  roads = true,
+  roadColor?: string,
+): StyleSpecification {
   return {
     version: 8,
     sources: {
@@ -331,7 +358,7 @@ export function basemapStyle(view: MapView, basemapUrl: string, roads = true): S
           '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
       },
     },
-    layers: layers(view === 'standard' ? DAY : NIGHT).map((l) =>
+    layers: layers(withRoadColor(view, view === 'standard' ? DAY : NIGHT, roadColor)).map((l) =>
       !roads && isRoadLayer(l.id)
         ? { ...l, layout: { ...l.layout, visibility: 'none' as const } }
         : l,

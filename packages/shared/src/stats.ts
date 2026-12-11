@@ -1,19 +1,64 @@
 // Statistiques (SPEC §4.2) : types échangés entre l'API et la page /stats.
+import type { DeviceClass } from './classes.ts'
+import { SECURITY_COLORS, SECURITY_LABELS, SECURITY_UNKNOWN } from './colorings.ts'
 
-/** Catégories de chiffrement, dans l'ordre de l'anneau WiGLE. */
-export const ENCRYPTIONS = ['wpa3', 'wpa2', 'wpa', 'wep', 'unknown', 'none'] as const
+/**
+ * Catégories de chiffrement = les 6 niveaux de sécurité de la carte (ADR-010) + inconnu, du plus sûr
+ * au plus fragile (ADR-039 : mêmes niveaux et mêmes couleurs que la coloration de la carte).
+ */
+export const ENCRYPTIONS = [
+  'wpa3',
+  'wpa2-ent',
+  'wpa2-psk',
+  'wpa',
+  'wep',
+  'open',
+  'unknown',
+] as const
 export type Encryption = (typeof ENCRYPTIONS)[number]
 
-export const ENCRYPTION_LABELS: Record<Encryption, string> = {
-  wpa3: 'WPA3',
-  wpa2: 'WPA2',
-  wpa: 'WPA',
-  wep: 'WEP',
-  unknown: 'Inconnu',
-  none: 'Aucun',
+/** Niveau de sécurité (0–5) d'une catégorie ; null = inconnu. */
+export const ENCRYPTION_LEVEL: Record<Encryption, number | null> = {
+  wpa3: 5,
+  'wpa2-ent': 4,
+  'wpa2-psk': 3,
+  wpa: 2,
+  wep: 1,
+  open: 0,
+  unknown: null,
 }
 
-export const STATS_TABS = ['general', 'ssids', 'radio', 'geo', 'devices', 'processing'] as const
+const levelLabel = (e: Encryption) => {
+  const l = ENCRYPTION_LEVEL[e]
+  return l === null ? 'Inconnu' : (SECURITY_LABELS[l] ?? e)
+}
+export const ENCRYPTION_LABELS = Object.fromEntries(
+  ENCRYPTIONS.map((e) => [e, levelLabel(e)]),
+) as Record<Encryption, string>
+
+/** Couleurs des catégories à partir des couleurs des niveaux (palette de la carte). */
+export function encryptionColors(
+  levels: readonly string[],
+  unknown: string,
+): Record<Encryption, string> {
+  return Object.fromEntries(
+    ENCRYPTIONS.map((e) => {
+      const l = ENCRYPTION_LEVEL[e]
+      return [e, l === null ? unknown : (levels[l] ?? unknown)]
+    }),
+  ) as Record<Encryption, string>
+}
+
+export const STATS_TABS = [
+  'general',
+  'ssids',
+  'classes',
+  'ble',
+  'radio',
+  'geo',
+  'devices',
+  'processing',
+] as const
 export type StatsTab = (typeof STATS_TABS)[number]
 
 export type Counted<K extends string = string> = { key: K; label?: string; n: number }
@@ -43,6 +88,8 @@ export type GeneralStats = {
   /** Fin du dernier import terminé (ISO), null sans import. */
   lastImport: string | null
   encryption: Counted<Encryption>[]
+  /** Robustesse (niveau moins failles WPS/TKIP, coloration de la carte) : 0–5, null = inconnue. */
+  robustness: { level: number | null; n: number }[]
 }
 
 /** Séries quotidiennes continues (jours sans réseau inclus) des réseaux Wi-Fi nouveaux. */
@@ -71,6 +118,37 @@ export type SsidStats = {
   /** Adresses universelles (constructeur identifiable) / locales (souvent aléatoires). */
   macKinds: Counted<'universal' | 'local' | 'unknown'>[]
   hidden: number
+}
+
+/** Classement des réseaux (ADR-038). */
+export type ClassStats = {
+  /** Réseaux Wi-Fi par classe. */
+  classes: Counted<DeviceClass>[]
+  /** Réseaux Wi-Fi à SSID masqué par classe. */
+  hiddenClasses: Counted<DeviceClass>[]
+  hidden: number
+  /** Réseaux masqués rattachés à un réseau nommé du même appareil. */
+  hiddenWithParent: number
+  /** Réseaux Wi-Fi par opérateur (clé `none` : aucun opérateur déduit). */
+  operators: Counted[]
+  /** Box par opérateur et par indice principal (SSID d'usine, réseau voisin, constructeur). */
+  operatorSources: { key: string; ssid: number; sibling: number; vendor: number }[]
+  /** Adresses locales (Wi-Fi) dont le constructeur a été déduit, par méthode. */
+  vendorGuess: { sibling: number; cleared: number; none: number }
+}
+
+/** Appareils Bluetooth Low Energy et Bluetooth classique. */
+export type BleStats = {
+  total: number
+  named: number
+  names: Counted[]
+  classes: Counted<DeviceClass>[]
+  /** Meilleur signal reçu par tranche de 10 dBm (clé = borne basse, ex. « -70 »). */
+  rssi: Counted[]
+  /** Nouveaux appareils par jour (AAAA-MM-JJ). */
+  days: Counted[]
+  /** Champs AuthMode rencontrés (type d'appareil annoncé par l'application). */
+  kinds: Counted[]
 }
 
 export type RadioStats = {
@@ -124,16 +202,9 @@ export type ProcessingStats = {
   rejects: Counted[]
 }
 
-// Couleurs de données des statistiques. Chiffrement : même échelle ordinale rouge → vert que la
-// sécurité, validée au skill dataviz (CVD ΔE ≥ 11,8, vision normale ≥ 15,4) ; « inconnu » neutre.
-export const ENCRYPTION_COLORS: Record<Encryption, string> = {
-  wpa3: '#0e8f4a',
-  wpa2: '#6cd14e',
-  wpa: '#fff15c',
-  wep: '#ffb020',
-  unknown: '#6b7685',
-  none: '#d40f35',
-}
+// Couleurs de données des statistiques (valeurs par défaut de la palette, réglable : ADR-041).
+// Chiffrement : les couleurs des niveaux de la carte ; « inconnu » neutre.
+export const ENCRYPTION_COLORS = encryptionColors(SECURITY_COLORS, SECURITY_UNKNOWN)
 /** WiGLE : barres quotidiennes grises, total cumulé rouge. */
 export const STATS_DAILY_COLOR = '#7d8899'
 export const STATS_TOTAL_COLOR = '#ff4d4d'

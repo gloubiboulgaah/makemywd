@@ -102,6 +102,13 @@ describe('createRowValidator', () => {
   it('accepte une précision absente ou nulle', () => {
     expect(v(fields({ 10: '' }))).toMatchObject({ accuracy: null })
   })
+
+  it('lit « <hidden> » et un SSID blanc comme un SSID masqué', () => {
+    expect(v(fields({ 1: '<hidden>' }))).toMatchObject({ ssid: null })
+    expect(v(fields({ 1: '<HIDDEN>' }))).toMatchObject({ ssid: null })
+    expect(v(fields({ 1: '   ' }))).toMatchObject({ ssid: null })
+    expect(v(fields({ 1: 'hidden' }))).toMatchObject({ ssid: 'hidden' })
+  })
 })
 
 describe('parseWigleCsv', () => {

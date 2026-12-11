@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { mapMetaQuery } from '../map/api.ts'
 import { Legend } from '../map/Legend.tsx'
 import { type Bounds, type Camera, MapCanvas } from '../map/MapCanvas.tsx'
+import { usePalette } from '../settings/palette.ts'
 
 const FALLBACK: Camera = { lat: 46.6, lon: 2.4, z: 5 }
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
@@ -28,6 +29,7 @@ function CompactMap({ meta }: { meta: MapMeta }) {
   })
   const [camera, setCamera] = useState<Camera>('lat' in initial ? initial : FALLBACK)
   const coloring = d.coloring ?? 'density'
+  const palette = usePalette()
 
   return (
     <div className="relative h-full min-h-80 overflow-hidden">
@@ -35,6 +37,7 @@ function CompactMap({ meta }: { meta: MapMeta }) {
         basemapUrl={meta.basemapUrl}
         view={d.view ?? 'nightvision'}
         coloring={coloring}
+        palette={palette}
         labels={d.labels ?? true}
         roads={d.roads ?? true}
         filter={{ ...mapStateToFilter(d), v: meta.version }}

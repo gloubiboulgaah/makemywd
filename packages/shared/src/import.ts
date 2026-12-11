@@ -56,6 +56,8 @@ export type ImportFile = {
   /** Position fixe : fichier enregistré immobile à cet endroit (ADR-031). */
   fixedLat: number | null
   fixedLon: number | null
+  /** Réseaux du fichier affichés sur la carte (ADR-040). */
+  mapVisible: boolean
 }
 
 /** Événement de progression poussé en SSE (et via NOTIFY côté serveur). */
@@ -77,10 +79,24 @@ export const fixedPositionSchema = z
   .nullable()
 export type FixedPosition = z.infer<typeof fixedPositionSchema>
 
+export const fileVisibilitySchema = z.object({ visible: z.boolean() })
+
 /** Lit « lat, lon » (copié de la légende de la carte) ; `null` si illisible ou hors bornes. */
 export function parseLatLon(text: string): { lat: number; lon: number } | null {
   const m = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/)
   if (!m) return null
   const r = fixedPositionSchema.safeParse({ lat: Number(m[1]), lon: Number(m[2]) })
   return r.success ? r.data : null
+}
+
+/**
+ * Marqueurs écrits à la place d'un SSID vide (GhostESP : « <hidden> ») : le réseau ne diffuse pas son
+ * nom, ce n'est pas un nom (ADR-040). Même liste qu'is_hidden_ssid_marker en SQL.
+ */
+export const HIDDEN_SSID_MARKERS = ['<hidden>', '<hidden ssid>', '[hidden]', '(hidden)'] as const
+
+/** SSID lu dans un fichier → null s'il est vide ou n'est qu'un marqueur de SSID masqué. */
+export function cleanSsid(s: string | null | undefined): string | null {
+  if (s == null || s.trim() === '') return null
+  return (HIDDEN_SSID_MARKERS as readonly string[]).includes(s.trim().toLowerCase()) ? null : s
 }

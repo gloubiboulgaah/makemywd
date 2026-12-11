@@ -1,4 +1,5 @@
 import {
+  cleanSsid,
   type NetType,
   type RejectReason,
   type SecurityLevel,
@@ -119,7 +120,7 @@ export function createRowValidator(header: readonly string[], opts: ValidatorOpt
     return {
       bssid,
       netType,
-      ssid: toText(get(c.ssid)),
+      ssid: cleanSsid(get(c.ssid)),
       authMode,
       securityLevel: netType === 'wifi' ? securityLevel(authMode) : null,
       seenAt,

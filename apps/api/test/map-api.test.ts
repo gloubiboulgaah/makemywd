@@ -1,4 +1,10 @@
-import type { MapMeta, NetworkDetail, NetworkList } from '@makemywd/shared'
+import {
+  DEFAULT_PALETTE,
+  type MapMeta,
+  type NetworkDetail,
+  type NetworkList,
+  type Palette,
+} from '@makemywd/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, resetData } from './helpers.ts'
 
@@ -109,14 +115,67 @@ describe('API carte', () => {
     })
     expect(n.clusters).toHaveLength(1)
     expect(n.files).toEqual([{ id: 7, filename: 'trajet.csv' }])
+    // Classement : box Orange ; les deux autres BSSID voisins sont du même appareil.
+    expect(n).toMatchObject({
+      deviceClass: 'box',
+      operator: 'orange',
+      operatorSrc: 'ssid',
+      parent: null,
+    })
+    expect(n.siblings.map((x) => x.ssid)).toEqual(['FreeWifi', 'Atelier'])
     expect((await get('/api/networks/ff:ff:ff:ff:ff:ff')).status).toBe(404)
   })
 
   it('tuiles : coordonnées et filtres validés avant Martin', async () => {
     expect((await get('/tiles/networks/3/8/1')).status).toBe(400)
     expect((await get('/tiles/networks/3/1/1?ssid=a&evil=1')).status).toBe(400)
-    expect((await get("/tiles/networks/3/1/1?bssid=x'--")).status).toBe(400)
+    expect((await get('/tiles/networks/3/1/1?bssid=a%00b')).status).toBe(400)
+    expect((await get('/tiles/networks/3/1/1?sec=9')).status).toBe(400)
+    expect((await get('/tiles/networks/3/1/1?cls=toaster')).status).toBe(400)
     expect((await get('/tiles/catalog')).status).toBe(404)
+  })
+
+  it('import masqué : ses réseaux quittent la carte, puis reviennent', async () => {
+    const put = (visible: unknown) =>
+      t.app.request('/api/imports/7/visibility', {
+        method: 'PUT',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visible }),
+      })
+    expect((await put('non')).status).toBe(400)
+    expect(await (await put(false)).json()).toEqual({ id: 7, visible: false, changed: 3 })
+    const cell = cellOf(4.85, 45.75, 10)
+    const list = (await (await get(`/api/networks?cell=${cell}`)).json()) as NetworkList
+    expect(list.total).toBe(0)
+    const files = (await (await get('/api/imports')).json()) as { mapVisible: boolean }[]
+    expect(files[0]?.mapVisible).toBe(false)
+    expect(await (await put(true)).json()).toEqual({ id: 7, visible: true, changed: 3 })
+  })
+
+  it('palette : valeurs par défaut, surcharges validées et fusionnées', async () => {
+    const send = (body: unknown) =>
+      t.app.request('/api/settings/palette', {
+        method: 'PUT',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    try {
+      const def = (await (await get('/api/settings/palette')).json()) as Palette
+      expect(def).toEqual(DEFAULT_PALETTE)
+      expect((await send({ unknown: 'rouge' })).status).toBe(400)
+      expect((await send({ security: ['#000000'] })).status).toBe(400)
+      const p = (await (
+        await send({ roads: { nightvision: '#ff0000' }, stats: { bar: '#00ff00' } })
+      ).json()) as Palette
+      expect(p.roads).toEqual({ nightvision: '#ff0000', standard: DEFAULT_PALETTE.roads.standard })
+      expect(p.stats.bar).toBe('#00ff00')
+      expect(p.stats.total).toBe(DEFAULT_PALETTE.stats.total)
+      expect(((await (await get('/api/settings/palette')).json()) as Palette).stats.bar).toBe(
+        '#00ff00',
+      )
+    } finally {
+      await send({})
+    }
   })
 
   it('géocodeur désactivé par défaut', async () => {

@@ -40,7 +40,7 @@ export function UploadPage() {
   })
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4">
+    <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-4 p-4">
       <h1 className="sr-only">Import</h1>
       <Dropzone onFiles={start} />
 

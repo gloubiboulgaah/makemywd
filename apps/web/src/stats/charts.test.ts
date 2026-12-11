@@ -22,11 +22,27 @@ describe('networksOverTime', () => {
     days: ['2026-01-01', '2026-01-02'],
     daily: [3, 0],
     total: [3, 3],
-    encryption: { wpa3: [], wpa2: [], wpa: [], wep: [], unknown: [], none: [] },
+    encryption: {
+      wpa3: [],
+      'wpa2-ent': [],
+      'wpa2-psk': [],
+      wpa: [],
+      wep: [],
+      open: [],
+      unknown: [],
+    },
     minutes: ['2026-01-01 10:00', '2026-01-01 10:02'],
     perMinute: [2, 1],
     minuteTotal: [2, 3],
-    minuteEncryption: { wpa3: [], wpa2: [], wpa: [], wep: [], unknown: [], none: [] },
+    minuteEncryption: {
+      wpa3: [],
+      'wpa2-ent': [],
+      'wpa2-psk': [],
+      wpa: [],
+      wep: [],
+      open: [],
+      unknown: [],
+    },
   }
 
   it('barres à la minute lissées, cumul en escalier sur le second axe, une bande par jour actif', () => {

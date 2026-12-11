@@ -1,6 +1,8 @@
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  bleStats,
+  classStats,
   deviceStats,
   generalStats,
   geoStats,
@@ -103,7 +105,7 @@ const NETWORKS: Obs[] = [
   { bssid: '00:11:22:00:00:02', ssid: 'Livebox-1A2B', sec: 3, ch: 6, freq: 2437, daysAgo: 1 },
   { bssid: '04:00:00:00:00:03', ssid: 'Maison', sec: 0, ch: 11, freq: 2462, daysAgo: 2 },
   { bssid: '08:00:00:00:00:04', ssid: null, sec: 5, ch: 36, freq: 5180, daysAgo: 2 },
-  { bssid: 'da:00:00:00:00:05', ssid: 'freebox_ABC123', sec: 1, ch: 36, freq: 5180, daysAgo: 4 },
+  { bssid: 'da:00:00:00:00:55', ssid: 'freebox_ABC123', sec: 1, ch: 36, freq: 5180, daysAgo: 4 },
   { bssid: '0c:00:00:00:00:06', ssid: 'TP-Link_1234', sec: 2, ch: 6, freq: 2437, daysAgo: 2 },
   { bssid: '10:00:00:00:00:07', ssid: 'Six', sec: null, ch: 5, freq: 5975, daysAgo: 2 },
   // BLE (constructeur connu) et une cellule LTE hors de toute zone administrative.
@@ -168,14 +170,24 @@ describe('statistiques', () => {
     })
     expect(g.lastImport).not.toBeNull()
     expect(g.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(Object.fromEntries(g.encryption.map((e) => [e.key, e.n]))).toEqual({
-      wpa3: 1,
-      wpa2: 2,
-      wpa: 1,
-      wep: 1,
-      unknown: 1,
-      none: 1,
-    })
+    // Les 6 niveaux de la carte, dans l'ordre, plus inconnu.
+    expect(g.encryption.map((e) => [e.key, e.n])).toEqual([
+      ['wpa3', 1],
+      ['wpa2-ent', 0],
+      ['wpa2-psk', 2],
+      ['wpa', 1],
+      ['wep', 1],
+      ['open', 1],
+      ['unknown', 1],
+    ])
+    expect(g.robustness).toEqual([
+      { level: 5, n: 1 },
+      { level: 3, n: 2 },
+      { level: 2, n: 1 },
+      { level: 1, n: 1 },
+      { level: 0, n: 1 },
+      { level: null, n: 1 },
+    ])
   })
 
   it('séries : jours continus, nouveaux par jour, cumul et parts de chiffrement', async () => {
@@ -185,7 +197,7 @@ describe('statistiques', () => {
     expect(t.daily).toEqual([1, 0, 4, 1, 1])
     expect(t.total).toEqual([1, 1, 5, 6, 7])
     expect(t.encryption.wep).toEqual([100, 100, 20, 16.67, 14.29])
-    expect(t.encryption.wpa2.at(-1)).toBe(28.57)
+    expect(t.encryption['wpa2-psk'].at(-1)).toBe(28.57)
     for (let i = 0; i < t.days.length; i++) {
       const sum = Object.values(t.encryption).reduce((s, v) => s + (v[i] ?? 0), 0)
       expect(sum).toBeCloseTo(100, 1)
@@ -205,10 +217,40 @@ describe('statistiques', () => {
     expect(s.ssids).toHaveLength(5)
     expect(s.hidden).toBe(1)
     expect(s.vendors).toEqual([{ key: 'Acme', n: 3 }])
+    // BLE : le bit local ne s'applique pas, type d'adresse inconnu.
     expect(Object.fromEntries(s.macKinds.map((k) => [k.key, k.n]))).toEqual({
-      universal: 7,
+      universal: 6,
       local: 1,
+      unknown: 1,
     })
+  })
+
+  it('classement : classes, réseaux masqués, opérateurs', async () => {
+    const c = await classStats(pool)
+    expect(Object.fromEntries(c.classes.map((k) => [k.key, k.n]))).toEqual({
+      box: 3, // Livebox ×2, freebox
+      router: 1, // TP-Link_1234 (SSID d'usine)
+      unknown: 3,
+    })
+    expect(c.hidden).toBe(1)
+    expect(c.hiddenWithParent).toBe(0)
+    expect(c.hiddenClasses).toEqual([{ key: 'unknown', n: 1 }])
+    expect(c.operators).toEqual([
+      { key: 'orange', n: 2 },
+      { key: 'free', n: 1 },
+      { key: 'none', n: 4 },
+    ])
+    expect(c.operatorSources).toEqual([
+      { key: 'orange', ssid: 2, sibling: 0, vendor: 0 },
+      { key: 'free', ssid: 1, sibling: 0, vendor: 0 },
+    ])
+  })
+
+  it('BLE : nombre, noms, signal, jours', async () => {
+    const b = await bleStats(pool, TZ)
+    expect(b).toMatchObject({ total: 1, named: 0, names: [], classes: [{ key: 'unknown', n: 1 }] })
+    expect(b.rssi).toEqual([{ key: '-60', n: 1 }])
+    expect(b.days).toHaveLength(1)
   })
 
   it('canaux, premiers octets et applications sources', async () => {
@@ -268,7 +310,17 @@ describe('statistiques', () => {
     try {
       expect((await t.app.request('/api/stats/general')).status).toBe(401)
       const cookie = await t.login()
-      for (const tab of ['general', 'timeline', 'ssids', 'radio', 'geo', 'devices', 'processing']) {
+      for (const tab of [
+        'general',
+        'timeline',
+        'ssids',
+        'classes',
+        'ble',
+        'radio',
+        'geo',
+        'devices',
+        'processing',
+      ]) {
         const res = await t.app.request(`/api/stats/${tab}`, { headers: { Cookie: cookie } })
         expect(res.status, tab).toBe(200)
       }

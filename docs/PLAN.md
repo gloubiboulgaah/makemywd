@@ -40,11 +40,22 @@ Une branche par phase (`phase-N-…`), commits `[ADD]` / `[DEL]` / `[FIX]` / `[U
 - [x] Un carré par réseau dès le zoom 17, même taille, case libre la plus proche si la sienne est prise (ADR-034)
 - [x] Carrés par réseau dès le zoom 16 sans filet, sélection carrée (ADR-035)
 - [x] Curseur dessiné animé, logo et favicon (ADR-036)
+- [x] Recherche SSID/BSSID à plusieurs termes, exclusion, jokers et expressions régulières (ADR-037)
+- [x] Filtres chiffrement (grille de bascules) et nature probable ; fiche : nature, opérateur, constructeur déduit, même appareil (ADR-038)
+- [x] Afficher / masquer un import sur la carte (ADR-040)
 - [x] *Fini quand* fluide sur 1 M réseaux et proche des captures 2 et 4
 
 ## Phase 4 — Statistiques
 - [x] Onglets SPEC §4.2, chaque chiffre testé en SQL (ADR-024)
 - [x] Séries temporelles à la minute, jours en bandes de fond, survol précis (ADR-033)
+- [x] Chiffrement en 6 niveaux aux couleurs de la carte, robustesse (ADR-039)
+- [x] Onglets Classement / Opérateurs et Bluetooth (ADR-038, ADR-040)
+
+## Réseaux, aide et paramètres
+- [x] SSID `<hidden>` = SSID masqué, BLE sans type d'adresse ni sécurité (ADR-040)
+- [x] Nature probable, opérateur, constructeur des adresses locales, réseau parent des masqués (ADR-038)
+- [x] Page Aide : chiffrements, attaques, robustesse, classement, constructeurs, bandes, BLE, expressions régulières (ADR-042)
+- [x] Page Paramètres : couleurs des colorations, des routes et des statistiques (ADR-041)
 
 ## Phase 5 — Accueil
 - [x] Mise en page SPEC §4.4, desktop et 1280 px (ADR-025)

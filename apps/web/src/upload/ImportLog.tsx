@@ -148,6 +148,17 @@ function FixedPositionDialog({ file, onClose }: { file: ImportFile | null; onClo
   )
 }
 
+/** Œil ouvert (affiché sur la carte) ou barré (masqué). */
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor">
+      <path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z" strokeWidth="1.2" />
+      <circle cx="8" cy="8" r="2" strokeWidth="1.2" />
+      {off && <path d="M2 14L14 2" strokeWidth="1.4" />}
+    </svg>
+  )
+}
+
 export function ImportLog({ files }: { files: ImportFile[] }) {
   const queryClient = useQueryClient()
   const [confirm, setConfirm] = useState<ImportFile | null>(null)
@@ -160,6 +171,22 @@ export function ImportLog({ files }: { files: ImportFile[] }) {
         ? api(`/api/imports/${f.id}`, { method: 'DELETE' })
         : api(`/api/imports/${f.id}/recalc`, { method: 'POST' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: importsQuery.queryKey }),
+    onError: (e) => setActionError(e.message),
+  })
+
+  // Afficher / masquer sur la carte les réseaux de ce fichier (ADR-040) ; nouvelle version des
+  // données côté serveur : les métadonnées de la carte sont relues (nouvelles URL de tuiles).
+  const visibility = useMutation({
+    mutationFn: ({ f, visible }: { f: ImportFile; visible: boolean }) =>
+      api(`/api/imports/${f.id}/visibility`, { method: 'PUT', body: JSON.stringify({ visible }) }),
+    onMutate: ({ f, visible }) =>
+      queryClient.setQueryData<ImportFile[]>(importsQuery.queryKey, (list) =>
+        list?.map((x) => (x.id === f.id ? { ...x, mapVisible: visible } : x)),
+      ),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: importsQuery.queryKey })
+      void queryClient.invalidateQueries({ queryKey: ['map', 'meta'] })
+    },
     onError: (e) => setActionError(e.message),
   })
 
@@ -178,6 +205,9 @@ export function ImportLog({ files }: { files: ImportFile[] }) {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs text-fg-dim">
+              <th className="w-9 py-1.5 pl-2 font-normal">
+                <span className="sr-only">Sur la carte</span>
+              </th>
               <th className="px-3 py-1.5 font-normal">Fichier</th>
               <th className="px-3 py-1.5 font-normal">Appareil</th>
               <th className="px-3 py-1.5 font-normal">Importé le</th>
@@ -196,7 +226,27 @@ export function ImportLog({ files }: { files: ImportFile[] }) {
             {files.map((f) => {
               const busy = f.status !== 'done' && f.status !== 'error'
               return (
-                <tr key={f.id} className="border-b border-line hover:bg-panel">
+                <tr
+                  key={f.id}
+                  className={`border-b border-line hover:bg-panel ${f.mapVisible ? '' : 'text-fg-dim'}`}
+                >
+                  <td className="py-1.5 pl-2">
+                    <button
+                      type="button"
+                      aria-pressed={!f.mapVisible}
+                      aria-label={
+                        f.mapVisible
+                          ? `Masquer ${f.filename} sur la carte`
+                          : `Afficher ${f.filename} sur la carte`
+                      }
+                      title={f.mapVisible ? 'Affiché sur la carte' : 'Masqué sur la carte'}
+                      disabled={f.status !== 'done' || visibility.isPending}
+                      onClick={() => visibility.mutate({ f, visible: !f.mapVisible })}
+                      className={`flex size-7 items-center justify-center hover:bg-raise disabled:opacity-40 ${f.mapVisible ? 'text-fg' : 'text-fg-faint'}`}
+                    >
+                      <EyeIcon off={!f.mapVisible} />
+                    </button>
+                  </td>
                   <td className="max-w-64 px-3 py-1.5">
                     <div className="truncate font-mono" title={f.filename}>
                       {f.filename}

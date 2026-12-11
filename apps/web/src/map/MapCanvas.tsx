@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
-import type { Coloring, MapFilter, MapView } from '@makemywd/shared'
+import type { Coloring, MapFilter, MapView, Palette } from '@makemywd/shared'
 import type {
   FilterSpecification,
   LayerSpecification,
@@ -22,6 +22,7 @@ export type MapCanvasProps = {
   basemapUrl: string
   view: MapView
   coloring: Coloring
+  palette: Palette
   labels: boolean
   roads: boolean
   filter: MapFilter
@@ -52,7 +53,15 @@ function tilesUrl(filter: MapFilter) {
 
 type Opts = Pick<
   MapCanvasProps,
-  'view' | 'coloring' | 'labels' | 'roads' | 'filter' | 'individualZoom' | 'selected' | 'basemapUrl'
+  | 'view'
+  | 'coloring'
+  | 'palette'
+  | 'labels'
+  | 'roads'
+  | 'filter'
+  | 'individualZoom'
+  | 'selected'
+  | 'basemapUrl'
 >
 
 const selectedFilter = (bssid: string | null): FilterSpecification => [
@@ -70,7 +79,7 @@ function networkLayers(o: Opts): LayerSpecification[] {
       type: 'fill',
       source: SOURCE,
       'source-layer': 'cells',
-      paint: { 'fill-color': fillColor(o.coloring), 'fill-antialias': false },
+      paint: { 'fill-color': fillColor(o.coloring, o.palette), 'fill-antialias': false },
     },
     {
       // Zoom ≥ 16 : un carré par réseau, tous de même taille, sans filet (ADR-034, 035).
@@ -78,7 +87,7 @@ function networkLayers(o: Opts): LayerSpecification[] {
       type: 'fill',
       source: SOURCE,
       'source-layer': 'squares',
-      paint: { 'fill-color': fillColor(o.coloring), 'fill-antialias': false },
+      paint: { 'fill-color': fillColor(o.coloring, o.palette), 'fill-antialias': false },
     },
     // Sélection : cadre de 1 px autour du carré, à 1 px de distance, entre deux filets sombres qui le
     // détachent des carrés voisins (line-offset négatif = vers l'extérieur du polygone).
@@ -131,7 +140,7 @@ function labelLayer(o: Opts): LayerSpecification {
 
 /** Fond + réseaux : les carrés sous les libellés du fond, les SSID tout en haut. */
 function fullStyle(o: Opts): StyleSpecification {
-  const base = basemapStyle(o.view, o.basemapUrl, o.roads)
+  const base = basemapStyle(o.view, o.basemapUrl, o.roads, o.palette.roads[o.view])
   const firstSymbol = base.layers.findIndex((l) => l.type === 'symbol')
   const at = firstSymbol < 0 ? base.layers.length : firstSymbol
   return {
@@ -236,25 +245,26 @@ export const MapCanvas = forwardRef<MapHandle, MapCanvasProps>(function MapCanva
     }
   }, [])
 
-  const { view, basemapUrl, coloring, labels, roads, filter, selected } = props
+  const { view, basemapUrl, coloring, palette, labels, roads, filter, selected } = props
   const tiles = tilesUrl(filter)
+  const roadColor = palette.roads[view]
 
-  // Changement de fond : diff de style, la source des réseaux est conservée.
-  const shownBase = useRef(`${view}|${basemapUrl}`)
+  // Changement de fond ou de couleur des routes : diff de style, la source des réseaux est conservée.
+  const shownBase = useRef(`${view}|${basemapUrl}|${roadColor}`)
   useEffect(() => {
     const map = mapRef.current
-    const key = `${view}|${basemapUrl}`
+    const key = `${view}|${basemapUrl}|${roadColor}`
     if (!map || key === shownBase.current) return
     shownBase.current = key
     map.setStyle(fullStyle(latest.current))
-  }, [view, basemapUrl])
+  }, [view, basemapUrl, roadColor])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map?.getLayer('nw-cells')) return
     for (const id of ['nw-cells', 'nw-squares'])
-      map.setPaintProperty(id, 'fill-color', fillColor(coloring))
-  }, [coloring])
+      map.setPaintProperty(id, 'fill-color', fillColor(coloring, palette))
+  }, [coloring, palette])
 
   useEffect(() => {
     const map = mapRef.current

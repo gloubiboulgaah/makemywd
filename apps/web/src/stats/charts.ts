@@ -1,13 +1,11 @@
 import {
   type Counted,
-  channelColor,
-  ENCRYPTION_COLORS,
+  DEFAULT_PALETTE,
   ENCRYPTION_LABELS,
   ENCRYPTIONS,
   type Encryption,
-  MAC_KIND_COLORS,
-  STATS_DAILY_COLOR,
-  STATS_TOTAL_COLOR,
+  encryptionColors,
+  type Palette,
   type Timeline,
 } from '@makemywd/shared'
 import type { BarSeriesOption, LineSeriesOption, PieSeriesOption } from 'echarts/charts'
@@ -20,6 +18,7 @@ import type {
   TooltipComponentOption,
 } from 'echarts/components'
 import type { ComposeOption } from 'echarts/core'
+import { paletteChannelColor } from '../map/colorings.ts'
 
 export type ChartOption = ComposeOption<
   | BarSeriesOption
@@ -77,10 +76,10 @@ const fmtDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.sl
 const fmtMinute = (m: string) => `${fmtDay(m.slice(0, 10))} ${m.slice(11)}`
 
 /** Bandes de fond, une par jour avec au moins un nouveau réseau, légendées par le total du jour. */
-function dayBands(t: Timeline, label: boolean): MarkAreaComponentOption {
+function dayBands(t: Timeline, label: boolean, p: Palette): MarkAreaComponentOption {
   return {
     silent: true,
-    label: { show: label, position: 'insideTop', color: STATS_DAILY_COLOR, fontSize: 11 },
+    label: { show: label, position: 'insideTop', color: p.stats.daily, fontSize: 11 },
     data: t.days.flatMap((day, i) => {
       const n = t.daily[i] ?? 0
       if (!n) return []
@@ -91,7 +90,7 @@ function dayBands(t: Timeline, label: boolean): MarkAreaComponentOption {
           {
             name: `${day.slice(8, 10)}/${day.slice(5, 7)} : ${nf.format(n)}`,
             xAxis: minuteMs(`${day} 00:00`),
-            itemStyle: { color: STATS_DAILY_COLOR, opacity: i % 2 ? 0.06 : 0.11 },
+            itemStyle: { color: p.stats.daily, opacity: i % 2 ? 0.06 : 0.11 },
           },
           {
             xAxis: minuteMs(
@@ -129,7 +128,11 @@ const row = (marker: string, name: string, value: string) =>
  * cumulé (second axe), journées en bandes de fond légendées par leur total. Le survol donne la minute
  * exacte ; zoomer (sélection, molette) descend jusqu'à la minute.
  */
-export function networksOverTime(t: Timeline, smooth: number): ChartOption {
+export function networksOverTime(
+  t: Timeline,
+  smooth: number,
+  p: Palette = DEFAULT_PALETTE,
+): ChartOption {
   const times = t.minutes.map(minuteMs)
   const bars = movingAverageByMinute(times, t.perMinute, smooth)
   const dayTotal = new Map(t.days.map((d, i) => [d, t.daily[i] ?? 0]))
@@ -166,10 +169,10 @@ export function networksOverTime(t: Timeline, smooth: number): ChartOption {
         name: 'Nouveaux par minute',
         type: 'bar',
         data: times.map((x, i) => [x, bars[i] ?? 0]),
-        itemStyle: { color: STATS_DAILY_COLOR },
+        itemStyle: { color: p.stats.daily },
         barMinWidth: 1,
         barMaxWidth: 6,
-        markArea: dayBands(t, true),
+        markArea: dayBands(t, true, p),
       },
       {
         name: 'Total cumulé',
@@ -178,16 +181,24 @@ export function networksOverTime(t: Timeline, smooth: number): ChartOption {
         step: 'end',
         data: times.map((x, i) => [x, t.minuteTotal[i] ?? 0]),
         showSymbol: false,
-        lineStyle: { width: 2, color: STATS_TOTAL_COLOR },
-        itemStyle: { color: STATS_TOTAL_COLOR },
+        lineStyle: { width: 2, color: p.stats.total },
+        itemStyle: { color: p.stats.total },
       },
     ],
   }
 }
 
-/** « WiFi Encryption Over Time » à la minute : parts (%) du total cumulé, en aires empilées. */
-export function encryptionOverTime(t: Timeline): ChartOption {
-  const order: Encryption[] = ['none', 'wep', 'wpa', 'unknown', 'wpa2', 'wpa3']
+/**
+ * « WiFi Encryption Over Time » à la minute : parts (%) du total cumulé, en aires empilées, du plus
+ * fragile (en bas) au plus sûr ; mêmes niveaux et couleurs que la carte (ADR-039).
+ */
+export function encryptionOverTime(
+  t: Timeline,
+  _smooth = 1,
+  p: Palette = DEFAULT_PALETTE,
+): ChartOption {
+  const order: Encryption[] = ['open', 'wep', 'wpa', 'unknown', 'wpa2-psk', 'wpa2-ent', 'wpa3']
+  const colors = encryptionColors(p.security, p.unknown)
   const times = t.minutes.map(minuteMs)
   return {
     ...zoomable,
@@ -221,10 +232,10 @@ export function encryptionOverTime(t: Timeline): ChartOption {
       step: 'end',
       data: times.map((x, i) => [x, t.minuteEncryption[e][i] ?? 0]),
       showSymbol: false,
-      lineStyle: { width: 1.5, color: ENCRYPTION_COLORS[e] },
-      itemStyle: { color: ENCRYPTION_COLORS[e] },
-      areaStyle: { color: ENCRYPTION_COLORS[e], opacity: 0.28 },
-      ...(k === 0 ? { markArea: dayBands(t, false) } : {}),
+      lineStyle: { width: 1.5, color: colors[e] },
+      itemStyle: { color: colors[e] },
+      areaStyle: { color: colors[e], opacity: 0.28 },
+      ...(k === 0 ? { markArea: dayBands(t, false, p) } : {}),
     })),
   }
 }
@@ -261,7 +272,7 @@ const band = (code: number): (typeof BANDS)[number] =>
   code > 1000 ? '6 GHz' : code > 14 ? '5 GHz' : '2,4 GHz'
 
 /** Réseaux Wi-Fi par canal, une couleur par bande (mêmes couleurs que la carte). */
-export function channelBars(channels: Counted[]): ChartOption {
+export function channelBars(channels: Counted[], p: Palette = DEFAULT_PALETTE): ChartOption {
   const codes = channels.map((c) => Number(c.key))
   return {
     grid: { left: 48, right: 8, top: 12, bottom: 40 },
@@ -286,7 +297,7 @@ export function channelBars(channels: Counted[]): ChartOption {
         barMaxWidth: 14,
         data: channels.map((c) => ({
           value: c.n,
-          itemStyle: { color: channelColor(Number(c.key)) },
+          itemStyle: { color: paletteChannelColor(p, Number(c.key)) },
         })),
       },
     ],
@@ -297,7 +308,7 @@ export function channelBars(channels: Counted[]): ChartOption {
 export const isLocalOctet = (hex: string) => (Number.parseInt(hex, 16) & 2) !== 0
 
 /** Premier octet des adresses MAC Wi-Fi, universel ou local. */
-export function octetBars(octets: Counted[]): ChartOption {
+export function octetBars(octets: Counted[], p: Palette = DEFAULT_PALETTE): ChartOption {
   const kind = (k: string) => (isLocalOctet(k) ? 'local' : 'universal')
   return {
     grid: { left: 48, right: 8, top: 28, bottom: 28 },
@@ -310,9 +321,31 @@ export function octetBars(octets: Counted[]): ChartOption {
       type: 'bar',
       stack: 'kind',
       barMaxWidth: 10,
-      itemStyle: { color: MAC_KIND_COLORS[k] },
+      itemStyle: { color: k === 'universal' ? p.stats.macUniversal : p.stats.macLocal },
       data: octets.map((o) => (kind(o.key) === k ? o.n : 0)),
     })),
+  }
+}
+
+/** Barres verticales simples (une série), ex. signal BLE ou nouveaux appareils par jour. */
+export function simpleBars(
+  items: { label: string; n: number }[],
+  color: string,
+  name: string,
+): ChartOption {
+  return {
+    grid: { left: 48, right: 8, top: 12, bottom: 28 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (raw) => {
+        const d = Array.isArray(raw) ? raw[0] : raw
+        return `${d?.name} : ${nf.format(Number(d?.value))} ${name}`
+      },
+    },
+    xAxis: { type: 'category', data: items.map((i) => i.label) },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [{ type: 'bar', barMaxWidth: 18, itemStyle: { color }, data: items.map((i) => i.n) }],
   }
 }
 

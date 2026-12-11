@@ -1,16 +1,24 @@
 import {
   type AreaCount,
-  ENCRYPTION_COLORS,
+  DEVICE_CLASS_INFO,
+  type DeviceClass,
   ENCRYPTION_LABELS,
+  encryptionColors,
   type GeneralStats,
-  MAC_KIND_COLORS,
+  OPERATOR_LABELS,
+  type Operator,
   REJECT_REASONS,
+  ROBUSTNESS_LABELS,
   type StatsTab,
 } from '@makemywd/shared'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { Tabs } from 'radix-ui'
+import { useMemo } from 'react'
 import { fmtDate, fmtInt, fmtMs } from '../format.ts'
+import { usePalette } from '../settings/palette.ts'
 import {
+  bleQuery,
+  classQuery,
   deviceQuery,
   generalQuery,
   geoQuery,
@@ -20,7 +28,13 @@ import {
   timelineQuery,
 } from '../stats/api.ts'
 import { Chart } from '../stats/Chart.tsx'
-import { channelBars, encryptionOverTime, networksOverTime, octetBars } from '../stats/charts.ts'
+import {
+  channelBars,
+  encryptionOverTime,
+  networksOverTime,
+  octetBars,
+  simpleBars,
+} from '../stats/charts.ts'
 import { BarList, DonutPanel, Loaded, Panel, pctOf, TimePanel } from '../stats/ui.tsx'
 
 const route = getRouteApi('/app/stats')
@@ -28,6 +42,8 @@ const route = getRouteApi('/app/stats')
 const TABS: { id: StatsTab; label: string }[] = [
   { id: 'general', label: 'Général' },
   { id: 'ssids', label: 'SSID / Constructeurs' },
+  { id: 'classes', label: 'Classement / Opérateurs' },
+  { id: 'ble', label: 'Bluetooth' },
   { id: 'radio', label: 'Octet / Canal / Fichier' },
   { id: 'geo', label: 'Géographique' },
   { id: 'devices', label: 'Appareils' },
@@ -66,6 +82,12 @@ export function StatsPage() {
         <Tabs.Content value="ssids">
           <SsidTab />
         </Tabs.Content>
+        <Tabs.Content value="classes">
+          <ClassTab />
+        </Tabs.Content>
+        <Tabs.Content value="ble">
+          <BleTab />
+        </Tabs.Content>
         <Tabs.Content value="radio">
           <RadioTab />
         </Tabs.Content>
@@ -86,6 +108,8 @@ export function StatsPage() {
 // ——— Onglets ———
 
 function GeneralTab() {
+  const p = usePalette()
+  const enc = encryptionColors(p.security, p.unknown)
   return (
     <div className="grid gap-3 p-3 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <Loaded query={generalQuery}>
@@ -97,9 +121,24 @@ function GeneralTab() {
               items={g.encryption.map((e) => ({
                 name: ENCRYPTION_LABELS[e.key],
                 value: e.n,
-                color: ENCRYPTION_COLORS[e.key],
+                color: enc[e.key],
               }))}
             />
+            <DonutPanel
+              title="Robustesse Wi-Fi (coloration de la carte)"
+              items={g.robustness.map((r) => ({
+                name: r.level === null ? 'Inconnue' : (ROBUSTNESS_LABELS[r.level] ?? '?'),
+                value: r.n,
+                color: r.level === null ? p.unknown : (p.security[r.level] ?? p.unknown),
+              }))}
+            />
+            <p className="text-xs text-fg-dim">
+              Chiffrement : protocole annoncé. Robustesse : le même niveau, abaissé si le réseau
+              annonce WPS ou TKIP ; c’est elle que colore la carte.{' '}
+              <Link to="/help" hash="chiffrements" className="text-accent-fg hover:underline">
+                Détail des chiffrements
+              </Link>
+            </p>
           </div>
         )}
       </Loaded>
@@ -172,6 +211,8 @@ function CountsTable({ g }: { g: GeneralStats }) {
 }
 
 function SsidTab() {
+  const p = usePalette()
+  const macColors = { universal: p.stats.macUniversal, local: p.stats.macLocal, unknown: p.unknown }
   return (
     <Loaded query={ssidQuery}>
       {(s) => (
@@ -195,10 +236,10 @@ function SsidTab() {
                 k.key === 'universal'
                   ? 'Universelle'
                   : k.key === 'local'
-                    ? 'Locale (aléatoire)'
-                    : 'Inconnue',
+                    ? 'Locale (virtuelle ou aléatoire)'
+                    : 'Sans objet (BLE)',
               value: k.n,
-              color: MAC_KIND_COLORS[k.key],
+              color: macColors[k.key],
             }))}
           />
         </div>
@@ -208,20 +249,21 @@ function SsidTab() {
 }
 
 function RadioTab() {
+  const p = usePalette()
   return (
     <Loaded query={radioQuery}>
       {(r) => (
         <div className="grid gap-3 p-3 xl:grid-cols-2">
           <Panel title="Réseaux Wi-Fi par canal">
             {r.channels.length ? (
-              <Chart option={channelBars(r.channels)} label="Réseaux Wi-Fi par canal" />
+              <Chart option={channelBars(r.channels, p)} label="Réseaux Wi-Fi par canal" />
             ) : (
               <p className="text-sm text-fg-dim">Aucun canal connu.</p>
             )}
           </Panel>
           <Panel title="Premier octet des adresses MAC Wi-Fi">
             {r.octets.length ? (
-              <Chart option={octetBars(r.octets)} label="Premier octet des adresses MAC Wi-Fi" />
+              <Chart option={octetBars(r.octets, p)} label="Premier octet des adresses MAC Wi-Fi" />
             ) : (
               <p className="text-sm text-fg-dim">Aucune adresse.</p>
             )}
@@ -249,6 +291,204 @@ function RadioTab() {
         </div>
       )}
     </Loaded>
+  )
+}
+
+const classLabel = (k: string) => DEVICE_CLASS_INFO[k as DeviceClass]?.label ?? k
+const operatorLabel = (k: string) =>
+  k === 'none' ? 'Aucun opérateur déduit' : (OPERATOR_LABELS[k as Operator] ?? k)
+
+function ClassTab() {
+  const p = usePalette()
+  return (
+    <Loaded query={classQuery}>
+      {(c) => {
+        const wifi = c.classes.reduce((s, x) => s + x.n, 0)
+        const ops = c.operators.filter((o) => o.key !== 'none')
+        return (
+          <div className="grid gap-3 p-3 lg:grid-cols-2">
+            <Panel
+              title="Nature probable des réseaux Wi-Fi"
+              aside={
+                <Link
+                  to="/help"
+                  hash="classement"
+                  className="text-xs text-accent-fg hover:underline"
+                >
+                  Comment c’est déduit
+                </Link>
+              }
+            >
+              <BarList
+                items={c.classes.map((x) => ({ key: x.key, label: classLabel(x.key), n: x.n }))}
+                total={wifi}
+              />
+            </Panel>
+            <Panel
+              title="Réseaux à SSID masqué"
+              aside={
+                <span className="num text-xs text-fg-dim">
+                  {fmtInt(c.hiddenWithParent)} / {fmtInt(c.hidden)} rattachés à un réseau nommé
+                </span>
+              }
+            >
+              <BarList
+                items={c.hiddenClasses.map((x) => ({
+                  key: x.key,
+                  label: classLabel(x.key),
+                  n: x.n,
+                }))}
+                total={c.hidden}
+                empty="Aucun réseau masqué."
+              />
+            </Panel>
+            <DonutPanel
+              title="Opérateurs (réseaux Wi-Fi)"
+              items={c.operators.map((o, i) => ({
+                name: operatorLabel(o.key),
+                value: o.n,
+                color: o.key === 'none' ? p.stats.other : (p.stats.categorical[i] ?? p.stats.other),
+              }))}
+            />
+            <Panel title="Opérateur : indice retenu">
+              {ops.length === 0 ? (
+                <p className="text-sm text-fg-dim">Aucun opérateur déduit.</p>
+              ) : (
+                <OperatorSources rows={c.operatorSources} />
+              )}
+            </Panel>
+            <Panel title="Constructeur des adresses locales (Wi-Fi)" className="lg:col-span-2">
+              <BarList
+                items={[
+                  {
+                    key: 'sibling',
+                    label: 'Déduit d’un réseau voisin du même appareil',
+                    n: c.vendorGuess.sibling,
+                  },
+                  {
+                    key: 'cleared',
+                    label: 'Déduit de l’adresse, bit local effacé',
+                    n: c.vendorGuess.cleared,
+                  },
+                  {
+                    key: 'none',
+                    label: 'Inconnu (adresse aléatoire probable)',
+                    n: c.vendorGuess.none,
+                  },
+                ]}
+                total={c.vendorGuess.sibling + c.vendorGuess.cleared + c.vendorGuess.none}
+              />
+            </Panel>
+          </div>
+        )
+      }}
+    </Loaded>
+  )
+}
+
+function OperatorSources({
+  rows,
+}: {
+  rows: { key: string; ssid: number; sibling: number; vendor: number }[]
+}) {
+  return (
+    <table className="w-full text-sm">
+      <thead className="text-left text-xs text-fg-dim">
+        <tr className="border-b border-line">
+          <th className="py-1 font-normal">Opérateur</th>
+          <th className="py-1 text-right font-normal">SSID d’usine</th>
+          <th className="py-1 text-right font-normal">Réseau voisin</th>
+          <th className="py-1 text-right font-normal">Constructeur</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className="border-b border-line last:border-0">
+            <td className="py-1">{operatorLabel(r.key)}</td>
+            <td className="num py-1 text-right">{fmtInt(r.ssid)}</td>
+            <td className="num py-1 text-right">{fmtInt(r.sibling)}</td>
+            <td className="num py-1 text-right">{fmtInt(r.vendor)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function BleTab() {
+  const p = usePalette()
+  return <Loaded query={bleQuery}>{(b) => <BleContent b={b} bar={p.stats.bar} />}</Loaded>
+}
+
+function BleContent({ b, bar }: { b: import('@makemywd/shared').BleStats; bar: string }) {
+  const rssi = useMemo(
+    () =>
+      simpleBars(
+        b.rssi.map((r) => ({ label: `${r.key} dBm`, n: r.n })),
+        bar,
+        'appareils',
+      ),
+    [b.rssi, bar],
+  )
+  const days = useMemo(
+    () =>
+      simpleBars(
+        b.days.map((d) => ({ label: `${d.key.slice(8, 10)}/${d.key.slice(5, 7)}`, n: d.n })),
+        bar,
+        'nouveaux',
+      ),
+    [b.days, bar],
+  )
+  if (b.total === 0)
+    return <p className="p-3 text-sm text-fg-dim">Aucun appareil Bluetooth pour l’instant.</p>
+  return (
+    <div className="grid gap-3 p-3 lg:grid-cols-2">
+      <Panel title="Appareils Bluetooth">
+        <dl className="grid grid-cols-[1fr_auto] text-sm">
+          {(
+            [
+              ['Appareils', fmtInt(b.total)],
+              ['Avec un nom annoncé', `${fmtInt(b.named)} (${pctOf(b.named, b.total)})`],
+              ['Sans nom', fmtInt(b.total - b.named)],
+            ] as const
+          ).map(([k, v]) => (
+            <div key={k} className="col-span-2 grid grid-cols-subgrid border-b border-line py-1.5">
+              <dt className="text-fg-dim">{k}</dt>
+              <dd className="num text-right">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-2 text-xs text-fg-dim">
+          Un scan BLE ne voit ni le chiffrement (négocié à l’appairage) ni, le plus souvent, le
+          constructeur : la plupart des appareils changent d’adresse aléatoire toutes les 15 minutes
+          environ. Seuls le nom (facultatif), le type annoncé et le signal sont exploitables.
+        </p>
+      </Panel>
+      <Panel title="Noms annoncés les plus fréquents">
+        <BarList
+          items={b.names.map((n) => ({ key: n.key, label: n.key, n: n.n }))}
+          empty="Aucun nom annoncé."
+        />
+      </Panel>
+      <Panel title="Nature probable (d’après le nom)">
+        <BarList
+          items={b.classes.map((x) => ({ key: x.key, label: classLabel(x.key), n: x.n }))}
+          total={b.total}
+        />
+      </Panel>
+      <Panel title="Type annoncé par l’application (AuthMode)">
+        <BarList
+          items={b.kinds.map((k) => ({ key: k.key, label: k.key, n: k.n }))}
+          total={b.total}
+        />
+      </Panel>
+      <Panel title="Meilleur signal reçu">
+        <Chart option={rssi} label="Appareils Bluetooth par tranche de signal" className="h-56" />
+      </Panel>
+      <Panel title="Nouveaux appareils par jour">
+        <Chart option={days} label="Nouveaux appareils Bluetooth par jour" className="h-56" />
+      </Panel>
+    </div>
   )
 }
 
