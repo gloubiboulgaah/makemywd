@@ -4,6 +4,9 @@ import { defineConfig, devices } from '@playwright/test'
 // Le mot de passe de test est lu dans E2E_PASSWORD (jamais commité).
 export default defineConfig({
   testDir: './e2e',
+  // Base de dev : aucun import synthétique `e2e-*` ne doit y rester (voir e2e/cleanup.ts).
+  globalSetup: './e2e/cleanup.ts',
+  globalTeardown: './e2e/cleanup.ts',
   // Une connexion à la fois par IP (limiteur argon2, routes/auth.ts) : specs en série.
   workers: 1,
   outputDir: '../../test-results',

@@ -46,11 +46,12 @@ test('carte : tuiles, coloration, filtres dans l’URL, fiche réseau', async ({
     )
     .toBe('done')
 
-  // Un réseau réel de la zone, pour viser un carré individuel.
+  // Un réseau de la zone (cellule de ≈ 5 km : seuls les réseaux croisés par le trajet simulé ont
+  // une position, une petite cellule peut être vide), pour viser un carré individuel.
   const lat0 = (DEFAULT_BBOX.minLat + DEFAULT_BBOX.maxLat) / 2
   const lon0 = (DEFAULT_BBOX.minLon + DEFAULT_BBOX.maxLon) / 2
   const cell = (await (
-    await page.request.get(`/api/networks?cell=${cellOf(lon0, lat0, 9)}&limit=1`)
+    await page.request.get(`/api/networks?cell=${cellOf(lon0, lat0, 6)}&limit=1`)
   ).json()) as NetworkList
   const bssid = cell.items[0]?.bssid ?? ''
   expect(bssid).not.toBe('')
@@ -79,17 +80,36 @@ test('carte : tuiles, coloration, filtres dans l’URL, fiche réseau', async ({
   await page.getByLabel('Masquer les routes').uncheck()
   await expect(page).not.toHaveURL(/roads=false/)
 
-  // Filtre SSID : appliqué par « Filtrer », reflété dans l'URL et dans l'URL des tuiles.
+  // Filtre SSID : appliqué par « Filtrer », reflété dans l'URL (liste de termes) et dans l'URL des
+  // tuiles (motif). Le texte saisi compte comme un terme à afficher (ADR-037).
   const filtered = page.waitForResponse(
     (r) => r.url().includes('/tiles/networks/') && r.url().includes('ssid=Livebox'),
   )
-  await page.getByLabel('SSID', { exact: true }).fill('Livebox')
+  const ssid = page.getByLabel('SSID', { exact: true })
+  await ssid.fill('Livebox')
   await page.getByRole('button', { name: 'Filtrer' }).click()
-  await expect(page).toHaveURL(/ssid=Livebox/)
+  await expect(page).toHaveURL(/ssid=%5B%22Livebox%22%5D/)
   await filtered
+  await expect(page.getByRole('list', { name: 'Termes SSID' })).toContainText('Livebox')
+
+  // Exclusion (« − ») et chiffrement (bascule) : passent dans les paramètres des tuiles.
+  const excluded = page.waitForResponse(
+    (r) =>
+      r.url().includes('/tiles/networks/') &&
+      r.url().includes('xssid=') &&
+      /[?&]sec=[^&]*/.test(r.url()),
+  )
+  await ssid.fill('Bbox*')
+  await page.getByRole('button', { name: 'Exclure SSID' }).click()
+  await expect(page.getByRole('list', { name: 'Termes SSID' })).toContainText('−Bbox*')
+  await page.getByRole('button', { name: 'WEP', exact: true }).click()
+  await page.getByRole('button', { name: 'Filtrer' }).click()
+  await expect(page).toHaveURL(/xssid|Bbox/)
+  await expect(page).toHaveURL(/sec=/)
+  await excluded
   await page.screenshot({ path: '../../test-results/map-aggregated.png' })
   await page.getByRole('button', { name: 'Effacer les filtres' }).click()
-  await expect(page).not.toHaveURL(/ssid=/)
+  await expect(page).not.toHaveURL(/ssid=|sec=/)
 
   // Vue individuelle centrée sur le réseau : clic au centre → fiche.
   await page.goto(`/map?lat=${net.lat}&lon=${net.lon}&z=18`)

@@ -231,7 +231,7 @@ export function SettingsPanel({
   return (
     <aside
       aria-label="Paramètres de la carte"
-      className="flex w-76 shrink-0 flex-col overflow-y-auto border-l border-line bg-panel"
+      className="relative flex w-76 shrink-0 flex-col overflow-y-auto border-l border-line bg-panel"
     >
       <Section label="Emprise">
         <BoundsForm bounds={bounds} onFit={onFit} />

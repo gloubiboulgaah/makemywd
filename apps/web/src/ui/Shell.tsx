@@ -27,7 +27,7 @@ export function Shell() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex h-dvh flex-col">
       <header className="flex h-nav shrink-0 items-stretch border-b border-line bg-panel">
         <Link
           to="/"
@@ -62,7 +62,7 @@ export function Shell() {
           Se déconnecter
         </button>
       </header>
-      <main className="flex min-h-0 flex-1 flex-col">
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         <Outlet />
       </main>
     </div>

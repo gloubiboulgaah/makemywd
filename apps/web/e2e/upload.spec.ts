@@ -39,6 +39,15 @@ test('importe 3 fichiers synthétiques en parallèle puis en supprime un', async
   await page.screenshot({ path: '../../test-results/upload-done.png', fullPage: true })
 
   const log = page.getByRole('region', { name: /Journal des imports/ })
+
+  // Œil : masque le fichier sur la carte, puis le réaffiche (ADR-040).
+  const eye = log.getByRole('button', { name: `Masquer ${files[0]?.name} sur la carte` })
+  await eye.click()
+  const shown = log.getByRole('button', { name: `Afficher ${files[0]?.name} sur la carte` })
+  await expect(shown).toHaveAttribute('aria-pressed', 'true')
+  await shown.click()
+  await expect(eye).toHaveAttribute('aria-pressed', 'false')
+
   const row = log.getByRole('row').filter({ hasText: files[1]?.name ?? '' })
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: 'Supprimer' }).click()
